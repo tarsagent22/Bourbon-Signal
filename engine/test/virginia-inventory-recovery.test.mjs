@@ -7,6 +7,7 @@ import {
   applyVirginiaInventoryFreshness,
   evaluateVirginiaProductCoverage,
   isVirginiaRegularInventoryExpired,
+  isVirginiaEcommerceClosedOriginFailure,
   isVirginiaRetiredOriginFailure,
   mergeVirginiaProductPartitions,
   minimumVirginiaSiteLocationCount,
@@ -666,6 +667,15 @@ test('Virginia permanently retires only explicit no-store origin responses', () 
   assert.equal(isVirginiaRetiredOriginFailure({ status: 400, error: 'Value for productCode is invalid' }), false);
   assert.equal(isVirginiaRetiredOriginFailure({ status: 429, error: 'No Store exists for store number 252' }), false);
   assert.equal(isVirginiaRetiredOriginFailure({ status: 0, error: 'socket timeout' }), false);
+});
+
+test('Virginia distinguishes the observed e-commerce closure from unknown and retired origins', () => {
+  const response = { status: 404, error: 'Store is closed for ecommerce' };
+  assert.equal(isVirginiaEcommerceClosedOriginFailure(response), true);
+  assert.equal(isVirginiaRetiredOriginFailure(response), false);
+  assert.equal(isVirginiaEcommerceClosedOriginFailure({ ...response, status: 429 }), false);
+  assert.equal(isVirginiaEcommerceClosedOriginFailure({ ...response, error: 'Not found' }), false);
+  assert.equal(isVirginiaEcommerceClosedOriginFailure({ ...response, error: 'Proxy: Store is closed for ecommerce' }), false);
 });
 
 test('Virginia precision runtime gives one bounded shard enough time and never duplicates it after timeout', () => {
