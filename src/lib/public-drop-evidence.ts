@@ -1,4 +1,8 @@
-import { isGroceryExpansionInventory } from '../../engine/src/grocery-xapi-policy.mjs';
+import { isGroceryExpansionInventory, isGroceryExpansionOnSiteSignal } from '../../engine/src/grocery-xapi-policy.mjs';
+import { isIndianaRetailerInventory } from '../../engine/src/indiana-retailer-policy.mjs';
+import { isOregonDailyProductionEvidence } from '../../engine/src/oregon-daily-production-policy.mjs';
+import { isTennesseeRetailerInventory } from '../../engine/src/tennessee-retailer-policy.mjs';
+import { isWyomingGroceryProductionInventory } from '../../engine/src/wyoming-grocery-policy.mjs';
 import { isLouisianaAlaskaGroceryCanaryPreview } from '../../engine/src/laak-canary-preview-policy.mjs';
 import { isLouisianaAlaskaGroceryOnSiteSignal } from '../../engine/src/louisiana-alaska-grocery-policy.mjs';
 import { isCentralCityHiveProductionOnSiteSignal } from '../../engine/src/central-cityhive-policy.mjs';
@@ -311,25 +315,34 @@ function independentlyAcceptedSource(drop: PublicDropEvidenceInput) {
       || drop.canAlertAsWatch === true || drop.can_alert_as_watch === true);
 }
 
-function reviewedRetailerOverdueSiblingEvidence(drop: PublicDropEvidenceInput, options: PublicDropEligibilityOptions) {
+function reviewedInventoryWithOverdueSibling(drop: PublicDropEvidenceInput, options: PublicDropEligibilityOptions) {
   const state = stateCode(drop);
   const reasons = options.degradedStateReasons?.get(state);
   if (reasons?.length !== 1 || reasons[0] !== "inventory_confirmation_overdue") return false;
   const raw = drop.raw && typeof drop.raw === "object" ? drop.raw as Record<string, unknown> : null;
   const binding = drop.sourceProductBinding as Record<string, unknown> | undefined;
-  // The existing CA public export omits the internal zero for binary stock.
-  // Restore it only for strict proof evaluation; no displayed count is added.
+  if (sourceStale(drop) || drop.quarantined === true || raw?.sourceRuntimeNonAlertable === true
+    || raw?.staleFallback === true || raw?.shadowOnly === true || binding?.shadowOnly === true
+    || drop.previewOnly === true || drop.eligibleForOnSite !== true || drop.eligibleForDropFeed === false
+    || !isCurrentInventoryEvidence(drop, options.asOf)
+    || !isCurrentInventoryEvidence({ ...drop, lastConfirmedAt: drop.observedAt, last_confirmed_at: drop.observedAt }, options.asOf)) return false;
+
+  // The CA public export can omit the internal zero for binary orderability.
+  // Restore it only for strict proof evaluation; there is no displayed count.
   const proofInput = drop.quantity == null && drop.quantityIsExact === false
     && binding?.inventorySemantics === "binary_retailer_orderable_no_exact_count" ? { ...drop, quantity: 0 } : drop;
-  const provenInventory = state === "CA" ? isGroceryExpansionInventory(proofInput)
-    : isLouisianaAlaskaGroceryOnSiteSignal(drop)
+
+  switch (state) {
+    case "CA": return isGroceryExpansionInventory(proofInput);
+    case "WA":
+    case "NM": return isGroceryExpansionOnSiteSignal(proofInput);
+    case "OR": return isOregonDailyProductionEvidence(drop);
+    case "WY": return isWyomingGroceryProductionInventory(drop);
+    case "TN": return isTennesseeRetailerInventory(drop);
+    case "IN": return isIndianaRetailerInventory(drop);
+    default: return isLouisianaAlaskaGroceryOnSiteSignal(drop)
       || isCentralCityHiveProductionOnSiteSignal(drop, { nowMs: asTimestamp(options.asOf) });
-  return provenInventory && !sourceStale(drop) && drop.quarantined !== true
-    && raw?.sourceRuntimeNonAlertable !== true && raw?.staleFallback !== true
-    && raw?.shadowOnly !== true && binding?.shadowOnly !== true
-    && drop.previewOnly !== true && drop.eligibleForOnSite === true && drop.eligibleForDropFeed !== false
-    && isCurrentInventoryEvidence(drop, options.asOf)
-    && isCurrentInventoryEvidence({ ...drop, lastConfirmedAt: drop.observedAt, last_confirmed_at: drop.observedAt }, options.asOf);
+  }
 }
 
 function isVerifiedRetailerDrop(drop: PublicDropEvidenceInput) {
@@ -378,7 +391,7 @@ export function isPublicDropFeedEligible(
   const state = stateCode(drop);
   const healthState = publicEvidenceHealthStateCode(drop.engineStateCode ?? state);
   if (!state || options.degradedStateCodes?.has(healthState)
-    && !independentlyAcceptedSource(drop) && !reviewedRetailerOverdueSiblingEvidence(drop, options)) return false;
+    && !independentlyAcceptedSource(drop) && !reviewedInventoryWithOverdueSibling(drop, options)) return false;
   if (state === "SD" && text(drop.type ?? drop.event_type, 120).toLowerCase() === "retailer_store_inventory_result"
     && drop.previewOnly !== true) {
     return isSouthDakotaProductionOnSiteSignal(drop, { nowMs: asTimestamp(options.asOf) })
@@ -724,7 +737,7 @@ export function derivePublicDropEvidence(
     const current = exactInventory ? isCurrentInventoryEvidence(drop, asOf) : fresh && !sourceStale(drop);
     if (current) bucket.freshPublicSignalCount += 1;
     else bucket.stalePublicSignalCount += 1;
-    if (current && (independentlyAcceptedSource(drop) || reviewedRetailerOverdueSiblingEvidence(drop, eligibilityOptions))) bucket.independentFreshPublicSignalCount += 1;
+    if (current && (independentlyAcceptedSource(drop) || reviewedInventoryWithOverdueSibling(drop, eligibilityOptions))) bucket.independentFreshPublicSignalCount += 1;
 
     if (current && !exactInventory) addFreshPublicUpdateScope(bucket, drop);
     if (!exactInventory) continue;

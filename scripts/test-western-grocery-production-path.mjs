@@ -15,7 +15,7 @@ import * as evidenceModule from '../src/lib/public-drop-evidence.ts';
 import * as coverageModule from '../src/lib/coverage-model.ts';
 const {normalizeDropForSite,normalizeStoreForSite}=siteModule.default||siteModule;
 const {getDropClassificationIndex,classifyPublicDrop}=classificationModule.default||classificationModule;
-const {normalizePublicDropEvidenceInput,isPublicDropFeedEligible,isCurrentInventoryEvidence}=evidenceModule.default||evidenceModule;
+const {normalizePublicDropEvidenceInput,isPublicDropFeedEligible,isCurrentInventoryEvidence,publicDropDegradedStateReasons}=evidenceModule.default||evidenceModule;
 const {buildCoverageContract,searchCoverageTargets,findCoverageStoreTarget}=coverageModule.default||coverageModule;
 const bible=new BourbonBible(fixture.records),catalog=JSON.parse(await readFile('src/data/drop-feed-classification.generated.json','utf8'));
 const index=getDropClassificationIndex(catalog.records),output=[];
@@ -48,6 +48,23 @@ for(const state of ['WA','NM']){
     const args={lifecycle,stateRows,stores,drops:rows,locations:[],degradedStates:[],healthLimited:false,asOf:new Date().toISOString()};
     const coverage=buildCoverageContract(args).states.find(row=>row.code===state);
     assert.equal(coverage.capabilities.currentBottleAvailability,true);assert.equal(coverage.capabilities.restockAlerts,false);
+    const overdue = { state, status: 'degraded', reasons: ['inventory_confirmation_overdue'] };
+    const degradedStateCodes = new Set([state]);
+    const feedOptions = (health, asOf = args.asOf) => ({
+      degradedStateCodes, degradedStateReasons: publicDropDegradedStateReasons([health]), asOf,
+    });
+    const current = rows[0];
+    const blocked = { ...overdue, status: 'blocked' };
+    const otherAnomaly = { ...overdue, reasons: [...overdue.reasons, 'significant_drop_count_collapse'] };
+    assert.equal(isPublicDropFeedEligible(current, feedOptions(overdue)), true);
+    assert.equal(isPublicDropFeedEligible({ ...current, storeId: 'unreviewed' }, feedOptions(overdue)), false);
+    assert.equal(isPublicDropFeedEligible({ ...current, sourceStale: true }, feedOptions(overdue)), false);
+    assert.equal(isPublicDropFeedEligible(current, feedOptions(blocked)), false);
+    assert.equal(isPublicDropFeedEligible(current, feedOptions(otherAnomaly)), false);
+    const recovered = buildCoverageContract({ ...args, degradedStates: [overdue] }).states.find(row => row.code === state);
+    assert.equal(recovered.freshness.currentInventoryStores, coverage.freshness.currentInventoryStores);
+    assert.equal(recovered.freshness.alertEligibleStores, 0);
+
     assert.equal(coverage.scope.inventoryMonitoredStores,new Set(accepted.map(row=>row.storeId)).size);
     assert.ok(coverage.scope.searchableStores>0);
     const finder=searchCoverageTargets({...args,stateCode:state,query:stores[0].name});
@@ -61,6 +78,10 @@ for(const state of ['WA','NM']){
     assert.equal(isPublicDropFeedEligible({...rows[0],raw:{staleFallback:true}}),false);
     const later=new Date(Date.now()+121*60_000).toISOString();
     assert.ok(rows.every(row=>!isCurrentInventoryEvidence(row,later)));
+    assert.equal(isPublicDropFeedEligible(current, feedOptions(overdue, later)), false);
+    const expired = buildCoverageContract({ ...args, degradedStates: [overdue], asOf: later }).states.find(row => row.code === state);
+    assert.equal(expired.freshness.currentInventoryStores, 0);
+
     assert.equal(buildCoverageContract({...args,asOf:later}).states.find(row=>row.code===state).capabilities.currentBottleAvailability,false);
     const inactive=structuredClone(lifecycle);inactive.activeStates=inactive.activeStates.filter(row=>row!==state);inactive.states[state].publicStatus='research_only';
     const held=await collectState(config,bible,{lifecycleConfig:inactive,grocerySourceOptions:{fetchText:async()=>{throw new Error('Inactive state requested HTTP');}}});
