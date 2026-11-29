@@ -159,8 +159,9 @@ export function mergeHistoricalTimelineDrops({ currentDrops = [], previousDrops 
 }
 
 function locationIdentity(location) {
-  return location?.id || [
-    String(location?.state || location?.state_code || '').toUpperCase(),
+  const state = String(location?.state || location?.state_code || '').toUpperCase();
+  return location?.id ? JSON.stringify([state, location.id]) : [
+    state,
     String(location?.type || location?.locationType || '').toLowerCase(),
     String(location?.name || '').toLowerCase(),
     String(location?.address || '').toLowerCase(),

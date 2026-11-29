@@ -12,6 +12,7 @@ export function parseArcgisFeaturesPayload(text) {
   if (payload?.error) throw new Error(`ArcGIS error: ${payload.error.message || 'unknown service error'}`);
   if (!Array.isArray(payload?.features)) throw new Error('ArcGIS response did not include a features array.');
   if (payload.features.length === 0) throw new Error('ArcGIS response returned an empty feature set.');
+  if (payload.exceededTransferLimit === true) throw new Error('ArcGIS response exceeded the transfer limit.');
   return payload.features;
 }
 
@@ -30,15 +31,29 @@ export function virginiaOfficialStoreIdentity(name) {
   return { id: sourceStoreId, sourceStoreId };
 }
 
+export function oregonOfficialStoreIdentity(storeNumber) {
+  const id = String(storeNumber ?? '').trim();
+  return /^[1-9]\d*$/.test(id) ? { id, sourceStoreId: id } : null;
+}
+
+export function assertCredibleOregonOfficialLocations(locations, minimum) {
+  const premiseIds = new Set(locations.map((location) => location.id));
+  if (locations.length < minimum || premiseIds.size !== locations.length) {
+    throw new Error('Oregon official directory did not provide enough distinct, address-bound stores '
+      + `(${premiseIds.size} distinct of ${locations.length} rows, minimum ${minimum}).`);
+  }
+  return locations;
+}
+
 export function replaceRefreshedOfficialLocations({ previous = [], collected = [], refreshedSources = [] }) {
   const refreshed = new Set(refreshedSources.map((source) => clean(source)).filter(Boolean));
   const byId = new Map();
   for (const location of previous) {
     if (!location?.id || refreshed.has(clean(location.source))) continue;
-    byId.set(location.id, location);
+    byId.set(JSON.stringify([location.state, location.id]), location);
   }
   for (const location of collected) {
-    if (location?.id) byId.set(location.id, location);
+    if (location?.id) byId.set(JSON.stringify([location.state, location.id]), location);
   }
   return [...byId.values()];
 }

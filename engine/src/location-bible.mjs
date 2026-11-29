@@ -198,7 +198,7 @@ export function buildLocationBible(signals = [], officialLocations = []) {
       lastSignalAt: countsAsAvailabilitySignal ? signal.observedAt : null,
       notes: signal.inventorySemantics
     });
-    const key = location.id;
+    const key = JSON.stringify([location.state, location.id]);
     const existing = groupedSignals.get(key);
     if (!existing) groupedSignals.set(key, location);
     else {
@@ -216,7 +216,7 @@ export function buildLocationBible(signals = [], officialLocations = []) {
 
   const byId = new Map();
   for (const location of locations) {
-    const key = location.id;
+    const key = JSON.stringify([location.state, location.id]);
     const existing = byId.get(key);
     if (!existing) {
       byId.set(key, location);
@@ -231,7 +231,7 @@ export function buildLocationBible(signals = [], officialLocations = []) {
   const byVisibleArea = new Map();
   for (const location of byId.values()) {
     if (location.type === 'store' || location.locationType === 'store') {
-      byVisibleArea.set(location.id, location);
+      byVisibleArea.set(JSON.stringify([location.state, location.id]), location);
       continue;
     }
     const visibleKey = [location.state, location.type || location.locationType, location.name, location.city || '', location.county || '', location.address || '']
