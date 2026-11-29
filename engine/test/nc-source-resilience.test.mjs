@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { WAKE_INVENTORY_SEARCH } from '../src/collectors/precision-probes.mjs';
+import { normalizeLibraryCatalog } from '../src/core/library-catalog.mjs';
+import { buildLibrarySourceSearchPlan } from '../src/library-query-plan.mjs';
 import { ncRouteKey, ncBoardKey, selectNcBoardRoutes, updateNcBoardRegistry, summarizeNcBoardSources, fetchNcBoardPage, ncPublicPageResponse, NC_REVIEWED_BOARD_WEBSITES } from '../src/nc-board-discovery.mjs';
 import { discoverBoardPages, parseDurhamPublicProductCards, parseNewHanoverBarrelItems, ncProductParserHealth, prioritizeNcBoardWebsiteTargets, ncOfficialPricingReportIdentity, ncReviewedPricingReportUrls } from '../src/collectors/north-carolina-intelligence.mjs';
 import { buildNcSourceLedger } from '../src/nc-source-ledger.mjs';
@@ -144,4 +148,18 @@ test('reviewed corrections use complete verified official domains',()=>{
   assert.equal(new URL(NC_REVIEWED_BOARD_WEBSITES['Canton ABC Board']).hostname,'canton.ncabcboards.com');
   assert.equal(NC_REVIEWED_BOARD_WEBSITES['Asheville ABC Board'], 'https://ashevilleabc.com/');
   assert.equal(new URL(NC_REVIEWED_BOARD_WEBSITES['Rowan/Kannapolis ABC Board']).hostname,'rowankannapolisabc.com');
+});
+
+
+test('Wake inventory keeps fixed controls inside the existing request budget while scarcity terms rotate', async () => {
+  const fixture = new URL('../../src/data/drop-feed-classification.generated.json', import.meta.url);
+  const records = normalizeLibraryCatalog(JSON.parse(await readFile(fixture, 'utf8')));
+  const bible = { records: [{ libraryIdentities: records }] };
+  const first = buildLibrarySourceSearchPlan(bible, WAKE_INVENTORY_SEARCH);
+  const next = buildLibrarySourceSearchPlan(bible, { ...WAKE_INVENTORY_SEARCH, cursor: first.nextCursor });
+  assert.deepEqual(first.fixedTerms, ['Elijah Craig', 'Michter', 'Four Roses', 'Buffalo Trace']);
+  assert.deepEqual(next.fixedTerms, first.fixedTerms);
+  assert.equal(first.terms.length, 12);
+  assert.equal(next.terms.length, 12);
+  assert.notDeepEqual(first.rotatingTerms, next.rotatingTerms);
 });

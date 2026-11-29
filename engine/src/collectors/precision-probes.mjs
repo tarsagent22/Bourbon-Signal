@@ -11204,13 +11204,21 @@ function parseWakeProducts(html, config, bible, url, term) {
   return { signals, probe: { term, productBlocks: blocks.length, matchedProductBlocks, positiveStoreRows } };
 }
 
+// Preserve an observed inventory control cohort on each Wake collection and
+// reserve the remaining slots for the full bottle library's rotating searches.
+export const WAKE_INVENTORY_SEARCH = Object.freeze({
+  sourceKey: 'NC:wake',
+  budget: NC_STORE_INVENTORY_TERMS.length,
+  priorityTerms: Object.freeze(['Elijah Craig', 'Michter', 'Four Roses', 'Buffalo Trace']),
+});
+
 async function collectWakeNc(config, bible) {
   const signals = [];
   const roadblocks = [];
   const probeReports = [];
   const url = 'https://wakeabc.com/search-results/';
 
-  for (const term of await librarySourceSearchTerms(bible, {sourceKey: `NC:wake`, budget: NC_STORE_INVENTORY_TERMS.length, broadTerms: [] })) {
+  for (const term of await librarySourceSearchTerms(bible, WAKE_INVENTORY_SEARCH)) {
     try {
       const res = await textFetch(url, {
         method: 'POST',
