@@ -16,6 +16,11 @@ on:
         type: boolean
         default: false
         required: true
+      producer_handoff:
+        description: Internal handoff from a successfully published, receipt-bound continuation run
+        type: boolean
+        default: false
+        required: false
 permissions:
   contents: read
   actions: read

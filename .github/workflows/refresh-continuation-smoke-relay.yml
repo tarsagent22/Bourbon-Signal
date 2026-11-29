@@ -1,10 +1,16 @@
 name: Refresh continuation harmless relay
-run-name: Harmless continuation after ${{ github.event.workflow_run.id }}
+run-name: Harmless continuation after ${{ github.event.workflow_run.id || inputs.accepted_run_id }}
 on:
   workflow_run:
     workflows: [Refresh continuation harmless smoke]
     types: [completed]
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      accepted_run_id:
+        description: Successful bot-produced smoke run to verify
+        type: string
+        required: true
 permissions:
   contents: read
   actions: read

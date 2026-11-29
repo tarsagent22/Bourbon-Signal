@@ -41,6 +41,16 @@ test('manual bootstrap is an explicit owner full-fleet acceptance attestation, n
  for(const change of [{sender:'github-actions[bot]'},{inputs:{accepted_run_id:'42',accepted_full_fleet_snapshot:'false'}},{inputs:{accepted_run_id:'43',accepted_full_fleet_snapshot:'true'}}])assert.equal(productionDecision({...seed,...change}).continue,false);
 });
 
+test('explicit production handoffs require a bot, exact run, and the prior verified receipt',()=>{
+ const source=run({event:'workflow_dispatch'});
+ const inputs={accepted_run_id:String(source.id),accepted_full_fleet_snapshot:'true',producer_handoff:'true'};
+ const handoff=state({eventName:'workflow_dispatch',sender:'github-actions[bot]',source,inputs,verifiedLineage:true});
+ assert.equal(productionDecision(handoff).continue,true);
+ for(const change of [{sender:'tarsagent22'},{verifiedLineage:false},{source:run()},{inputs:{...inputs,accepted_run_id:'43'}},{inputs:{...inputs,producer_handoff:'false'}}]){
+  assert.equal(productionDecision({...handoff,...change}).continue,false);
+ }
+});
+
 const smokeState=(pacing='immediate',cycle=1)=>state({mode:'smoke',relay:{id:98,path:PATHS.smoke,state:'active'},target:{id:77,path:PATHS.producer,state:'active'},
  source:run({workflow_id:77,path:PATHS.producer,event:'workflow_dispatch'}),environmentName:ENVIRONMENTS[pacing],
  environment:{name:ENVIRONMENTS[pacing],protection_rules:pacing==='paced'?[{type:'wait_timer',wait_timer:15}]:[]},waitMinutes:pacing==='paced'?15:0,
@@ -52,6 +62,17 @@ test('harmless smoke models five mixed producer→relay→dispatch cycles and te
  assert.equal(smokeDecision(smokeState('immediate',5)).reason,'bounded_smoke_completed');
  assert.equal(smokeDecision(smokeState('paced',1)).waitMinutes,15);assert.equal(smokeDecision(smokeState('paced',2)).continue,false);
  assert.equal(smokeDecision({...smokeState(),target:{...REFRESH,state:'active'}}).continue,false);
+});
+
+test('an explicit smoke relay continues a completed bot-produced chain and cannot bootstrap it',()=>{
+ const second=smokeState('immediate',2);
+ const handoff={...second,eventName:'workflow_dispatch',sender:'github-actions[bot]',
+  source:{...second.source,actor:{login:'github-actions[bot]'}},inputs:{accepted_run_id:'42'}};
+ assert.equal(smokeDecision(handoff).cycle,3);
+ assert.equal(smokeDecision({...handoff,marker:{...handoff.marker,cycle:5}}).reason,'bounded_smoke_completed');
+ for(const change of [{sender:'tarsagent22'},{inputs:{accepted_run_id:'43'}},{marker:{...handoff.marker,cycle:1}},{source:second.source}]){
+  assert.equal(smokeDecision({...handoff,...change}).continue,false);
+ }
 });
 
 test('wait proof requires exact source/main/environment and actual elapsed wall time, with bounded stale replay',()=>{

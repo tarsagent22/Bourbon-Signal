@@ -18,6 +18,10 @@ classified workflow file exists; it does not enable these feature gates.
 
 Only exact repository/main, workflow ID `311991230` and path, current main SHA,
 first attempts, successful schedule or verified own receipt lineage qualify.
+Scheduled runs and smoke seeds can trigger their relay with `workflow_run`.
+Token-dispatched producers explicitly dispatch their next relay because GitHub
+suppresses completion events from these runs. The relay waits for the producer
+to succeed and verifies the existing lineage before planning the next hop.
 Any failure/cancellation/timeout stops. Unknown dispatch scope and targeted
 recovery runs cannot seed another request. No failure fingerprint or retry is
 invented. A manual bootstrap is an owner attestation that a successful current-main
@@ -77,14 +81,15 @@ gh workflow run refresh-continuation-smoke.yml --ref main -f chain_id=HEX32 -f c
 ```
 
 Require five actual successful producer runs linked by four successful
-`workflow_run` relays and `workflow_dispatch` receipts, then a terminal relay
+relays and `workflow_dispatch` receipts, then a terminal relay
 plan with `reason=bounded_smoke_completed`, `completedCycles=5` and no sixth
 dispatch. Each subsequent producer validates its actual issuer's immutable
 artifact ZIP digest, current source SHA, chain/cycle and exact dispatch receipt.
 Offline modeled cycles are not this provider proof. GitHub documents a
 [three-level limit](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run)
-for pure `workflow_run` chaining; the mixed-loop behavior is unproven until this
-actual smoke succeeds. Stop and preserve evidence if it does not.
+for pure `workflow_run` chaining. Require an actual `workflow_run` for the
+seed and explicit relays for the token-dispatched hops. Stop and preserve
+evidence if the smoke fails.
 
 Run a second fresh chain with `pacing=paced`. It ends after two producers and
 one 15-minute hop. Inspect `refresh-continuation-plan-RUNID` and
@@ -95,8 +100,8 @@ cycles; no third dispatch. Neither smoke path can dispatch production ID31199123
 
 Artifacts can be read with `gh run download RUNID --name ARTIFACT_NAME --dir NEWDIR`;
 bind them to the API artifact digest and issuer/run/head metadata before counting.
-Preserve both chains and their final terminal plans for review. No real smoke
-has been dispatched or claimed in this preparation.
+Preserve both chains and their final terminal plans for review. Use the workflow run IDs, immutable receipts and terminal plans as acceptance
+evidence for the deployed version.
 
 Only after both actual smokes and real full-fleet/public acceptance, enable the
 production flag and explicitly bootstrap:

@@ -45,8 +45,12 @@ export function productionDecision(s){
  if(s.target.id!==REFRESH.id||s.target.path!==REFRESH.path||!trustedRun(s.source,REFRESH,s.currentSha))return{continue:false,reason:'untrusted_or_failed_producer'};
  if(!['schedule','workflow_dispatch'].includes(s.source.event))return{continue:false,reason:'unknown_source_event'};
  if(s.eventName==='workflow_dispatch'){
-  if(s.sender!=='tarsagent22'||String(s.inputs.accepted_run_id)!==String(s.source.id)||s.inputs.accepted_full_fleet_snapshot!=='true')
-   return{continue:false,reason:'manual_full_fleet_acceptance_required'};
+  const acceptedSource=String(s.inputs.accepted_run_id)===String(s.source.id)&&s.inputs.accepted_full_fleet_snapshot==='true';
+  const ownerBootstrap=s.sender==='tarsagent22'&&s.inputs.producer_handoff!=='true';
+  const producerHandoff=s.sender==='github-actions[bot]'&&s.inputs.producer_handoff==='true'
+   &&s.source.event==='workflow_dispatch'&&s.verifiedLineage===true;
+  if(!acceptedSource||(!ownerBootstrap&&!producerHandoff))
+   return{continue:false,reason:'manual_or_verified_producer_acceptance_required'};
  }else if(s.eventName==='workflow_run'){
   if(s.source.event!=='schedule'&&!(s.source.event==='workflow_dispatch'&&s.verifiedLineage===true))
    return{continue:false,reason:'unknown_or_targeted_scope'};
@@ -57,7 +61,9 @@ export function productionDecision(s){
 export function smokeDecision(s){
  const reason=commonDecision(s);if(reason)return{continue:false,reason};
  const m=s.marker;
- if(s.eventName!=='workflow_run'||s.target.id===REFRESH.id||s.target.path!==PATHS.producer||!trustedRun(s.source,s.target,s.currentSha)
+ const triggeredByProducer=s.eventName==='workflow_dispatch'&&s.sender==='github-actions[bot]'
+  &&String(s.inputs.accepted_run_id)===String(s.source.id)&&s.source.actor?.login==='github-actions[bot]'&&m?.cycle>=2;
+ if((s.eventName!=='workflow_run'&&!triggeredByProducer)||s.target.id===REFRESH.id||s.target.path!==PATHS.producer||!trustedRun(s.source,s.target,s.currentSha)
   ||m?.schemaVersion!==1||m.kind!=='no_retailer_smoke'||m.sourceRunId!==s.source.id||m.mainSha!==s.currentSha
   ||!['immediate','paced'].includes(m.pacing)||!/^[a-f0-9]{32}$/.test(m.chainId||'')||!Number.isSafeInteger(m.cycle)||m.cycle<1)
   return{continue:false,reason:'untrusted_smoke_producer'};
@@ -117,12 +123,12 @@ export async function receiptArtifact(api,run,name,file){
  const bytes=await api.download(repoPath(`actions/artifacts/${a.id}/zip`));if('sha256:'+sha(bytes)!==a.digest)fail('receipt_zip_digest_mismatch');
  return readSmallZip(bytes,file);
 }
-async function completedIssuer(api,runId,workflow,currentSha){
- for(let i=0;i<6;i++){
+async function completedIssuer(api,runId,workflow,currentSha,{attempts=6}={}){
+ for(let i=0;i<attempts;i++){
   const run=await api.get(repoPath(`actions/runs/${runId}`));
   if(trustedRun(run,workflow,currentSha))return run;
-  if(run.status!=='in_progress'&&run.status!=='queued')break;
-  if(i<5)await delay(2000);
+  if(!trustedRun(run,workflow,currentSha,{success:false})||!ACTIVE.includes(run.status))break;
+  if(i+1<attempts)await delay(2000);
  }
  fail('untrusted_or_incomplete_receipt_issuer');
 }
@@ -137,7 +143,7 @@ async function verifiedLineage(api,source,relay,currentSha){
   &&same(receipt.inputs,{...DEFAULT_INPUTS,incident_key:`continuation-v1-${issuer.id}-${match[2]}`});
 }
 
-export async function snapshot({api,event,eventName,env,mode,nowMs=Date.now()}){
+export async function snapshot({api,event,eventName,env,mode,nowMs=null}){
  const enabled=mode==='production'?env.CONTINUATION_ENABLED:env.CONTINUATION_SMOKE_ENABLED;
  if(enabled!=='1'||env.CONTINUATION_MAINTENANCE!=='0')return{mode,repository:env.GITHUB_REPOSITORY,branch:'main',attempt:Number(env.GITHUB_RUN_ATTEMPT),enabled,maintenance:env.CONTINUATION_MAINTENANCE};
  if(env.GITHUB_REPOSITORY!==REPOSITORY||env.GITHUB_REF!=='refs/heads/main'||Number(env.GITHUB_RUN_ATTEMPT)!==1
@@ -147,11 +153,15 @@ export async function snapshot({api,event,eventName,env,mode,nowMs=Date.now()}){
  const target=mode==='production'?await api.get(repoPath('actions/workflows/311991230')):await api.get(repoPath('actions/workflows/refresh-continuation-smoke.yml'));
  const sourceId=eventName==='workflow_dispatch'?event.inputs?.accepted_run_id:event.workflow_run?.id;
  if(!id(sourceId))fail('missing_producer_run');
- const source=await api.get(repoPath(`actions/runs/${sourceId}`));
+ // A token-dispatched producer can finish its last job just after its relay
+ // starts. Wait for success before reading any producer evidence.
+ const explicitHandoff=eventName==='workflow_dispatch'&&event.sender?.login==='github-actions[bot]';
+ const source=explicitHandoff?await completedIssuer(api,sourceId,target,currentSha,{attempts:20})
+  :await api.get(repoPath(`actions/runs/${sourceId}`));
  if(eventName==='workflow_run'&&(event.action!=='completed'||event.repository?.full_name!==REPOSITORY||event.workflow_run?.workflow_id!==target.id))fail('untrusted_trigger_payload');
  let marker,verified=false;
  if(mode==='smoke')marker=await receiptArtifact(api,source,`refresh-continuation-smoke-${source.id}`,'smoke-marker.json');
- else if(source.event==='workflow_dispatch'&&eventName==='workflow_run')verified=await verifiedLineage(api,source,relay,currentSha);
+ else if(source.event==='workflow_dispatch'&&(eventName==='workflow_run'||explicitHandoff))verified=await verifiedLineage(api,source,relay,currentSha);
  const environmentName=mode==='production'?ENVIRONMENTS.production:ENVIRONMENTS[marker?.pacing];
  if(!environmentName)fail('unknown_smoke_pacing');
  const environment=await api.get(repoPath('environments/'+environmentName));
@@ -160,7 +170,7 @@ export async function snapshot({api,event,eventName,env,mode,nowMs=Date.now()}){
  const recent=await api.get(repoPath(`actions/workflows/${target.id}/runs?branch=main&per_page=10`));
  return{mode,repository:env.GITHUB_REPOSITORY,branch:'main',attempt:Number(env.GITHUB_RUN_ATTEMPT),enabled,maintenance:env.CONTINUATION_MAINTENANCE,
   currentSha,relaySha:env.GITHUB_SHA,relay,target,source,eventName,sender:event.sender?.login,inputs:event.inputs||{},marker,verifiedLineage:verified,
-  environmentName,environment,waitMinutes:mode==='production'||marker?.pacing==='paced'?15:0,activeRuns,recentRuns:recent.workflow_runs,historyTruncated,nowMs};
+  environmentName,environment,waitMinutes:mode==='production'||marker?.pacing==='paced'?15:0,activeRuns,recentRuns:recent.workflow_runs,historyTruncated,nowMs:nowMs??Date.now()};
 }
 
 export async function dispatchOnce({api,plan,relayRunId,persist}){

@@ -690,7 +690,7 @@ jobs:
           cat engine/out/verification/production-engine-verification.log
 
       - name: Dispatch isolated recovery from current main
-        if: ${{ success() && steps.recovery-plan.outputs.has_recovery == 'true' }}
+        if: ${{ success() && steps.recovery-plan.outputs.has_recovery == 'true' && (vars.BOURBON_SIGNAL_REFRESH_CONTINUATION_ENABLED != '1' || vars.BOURBON_SIGNAL_CONTINUATION_MAINTENANCE != '0' || inputs.states != '' || inputs.force_all_states == 'true' || (github.event_name != 'schedule' && !startsWith(inputs.incident_key, 'continuation-v1-') && inputs.incident_key != 'continuation-bootstrap')) }}
         env:
           GH_TOKEN: ${{ github.token }}
           TARGET_STATES: ${{ steps.recovery-plan.outputs.states }}
@@ -886,3 +886,10 @@ jobs:
             engine/out/cache/texas-cityhive-expansion.json
             engine/out/states/*.json
             engine/out/source-refresh-verification.json
+
+      - name: Request explicit continuation after verified adaptive publication
+        if: ${{ success() && github.run_attempt == 1 && github.actor == 'github-actions[bot]' && vars.BOURBON_SIGNAL_REFRESH_CONTINUATION_ENABLED == '1' && vars.BOURBON_SIGNAL_CONTINUATION_MAINTENANCE == '0' && startsWith(inputs.incident_key, 'continuation-v1-') && inputs.states == '' && inputs.sources == '' && inputs.va_required_store_id == '' && inputs.force_all_states == 'false' && inputs.recovery_attempt == '0' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run refresh-continuation.yml --repo "$GITHUB_REPOSITORY" --ref main -f accepted_run_id="$GITHUB_RUN_ID" -f accepted_full_fleet_snapshot=true -f producer_handoff=true

@@ -240,6 +240,11 @@ export function isVirginiaRetiredOriginFailure(failure) {
     && /no\s+store\s+exists\s+for\s+store\s+number/i.test(String(failure?.error || ''));
 }
 
+export function isVirginiaEcommerceClosedOriginFailure(failure) {
+  return Number(failure?.status) === 404
+    && /^store is closed for ecommerce$/i.test(String(failure?.error || '').trim());
+}
+
 export function selectVirginiaOriginStoreRows(json, originStoreId, productCode = null) {
   const expectedOrigin = String(originStoreId || '').trim();
   const expectedProduct = String(productCode || '').trim();

@@ -175,6 +175,7 @@ import {
   applyVirginiaInventoryFreshness,
   evaluateVirginiaProductCoverage,
   isVirginiaRegularInventoryExpired,
+  isVirginiaEcommerceClosedOriginFailure,
   isVirginiaRetiredOriginFailure,
   mergeVirginiaProductPartitions,
   planVirginiaOriginStores,
@@ -11203,13 +11204,21 @@ function parseWakeProducts(html, config, bible, url, term) {
   return { signals, probe: { term, productBlocks: blocks.length, matchedProductBlocks, positiveStoreRows } };
 }
 
+// Preserve an observed inventory control cohort on each Wake collection and
+// reserve the remaining slots for the full bottle library's rotating searches.
+export const WAKE_INVENTORY_SEARCH = Object.freeze({
+  sourceKey: 'NC:wake',
+  budget: NC_STORE_INVENTORY_TERMS.length,
+  priorityTerms: Object.freeze(['Elijah Craig', 'Michter', 'Four Roses', 'Buffalo Trace']),
+});
+
 async function collectWakeNc(config, bible) {
   const signals = [];
   const roadblocks = [];
   const probeReports = [];
   const url = 'https://wakeabc.com/search-results/';
 
-  for (const term of await librarySourceSearchTerms(bible, {sourceKey: `NC:wake`, budget: NC_STORE_INVENTORY_TERMS.length, broadTerms: [] })) {
+  for (const term of await librarySourceSearchTerms(bible, WAKE_INVENTORY_SEARCH)) {
     try {
       const res = await textFetch(url, {
         method: 'POST',
@@ -11904,6 +11913,9 @@ async function collectVirginia(config, bible, options = {}) {
   sanitizedCachedSignals = sanitizeVirginiaInventoryCacheSignals(rawCachedSignals, storeUniverseVerified ? stores : []);
   const expectedStoreIds = new Set(stores.map((store) => String(store.storeNumber)));
   const retiredOriginStoreIds = new Set();
+  // An online closure removes this origin from statewide inventory for this
+  // pass. The official store remains eligible for a probe on the next pass.
+  const ecommerceClosedOriginStoreIds = new Set();
   const supportedCachedSignals = storeUniverseVerified
     ? sanitizedCachedSignals.filter((signal) => expectedStoreIds.has(String(signal.storeId || '')))
     : sanitizedCachedSignals;
@@ -11960,7 +11972,7 @@ async function collectVirginia(config, bible, options = {}) {
       }
       const batch = productStores
         .slice(i, i + batchSize)
-        .filter((origin) => !retiredOriginStoreIds.has(String(origin.storeNumber)));
+        .filter((origin) => expectedStoreIds.has(String(origin.storeNumber)));
       const results = await Promise.allSettled(batch.map((origin) => fetchVirginiaInventoryOrigin(product, origin, options.signal, sharedRateLimitState)));
       throwIfVirginiaAborted(options.signal);
       for (const result of results) {
@@ -11973,6 +11985,12 @@ async function collectVirginia(config, bible, options = {}) {
             retiredOriginStoreIds.add(result.value.originStoreId);
             expectedStoreIds.delete(result.value.originStoreId);
             continue;
+          }
+          if (isVirginiaEcommerceClosedOriginFailure(result.value)) {
+            ecommerceClosedOriginStoreIds.add(result.value.originStoreId);
+            expectedStoreIds.delete(result.value.originStoreId);
+            // Keep an explicitly targeted store incomplete until its source reopens.
+            if (!productTargetStoreIds.has(result.value.originStoreId)) continue;
           }
           if (Number(result.value.status) === 429) stopForRateLimit = true;
           productErrors.push(result.value);
@@ -12031,7 +12049,7 @@ async function collectVirginia(config, bible, options = {}) {
   throwIfVirginiaAborted(options.signal);
   const mergedSignals = mergeVirginiaProductPartitions(cachedSignals, livePartitions, completedProductCodes)
     .filter((signal) => !storeUniverseVerified || expectedStoreIds.has(String(signal.storeId || '')));
-  if (completedProductCodes.size || cacheNeedsSanitization || retiredOriginStoreIds.size) {
+  if (completedProductCodes.size || cacheNeedsSanitization || retiredOriginStoreIds.size || ecommerceClosedOriginStoreIds.size) {
     throwIfVirginiaAborted(options.signal);
     await writeCachedVirginiaSignals(mergedSignals, options.signal);
   }
@@ -12071,6 +12089,7 @@ async function collectVirginia(config, bible, options = {}) {
           lng: Number.isFinite(Number(store.lng)) ? Number(store.lng) : null
         })),
         retiredOriginStoreIds: [...retiredOriginStoreIds].sort((a, b) => Number(a) - Number(b)),
+        ecommerceClosedOriginStoreIds: [...ecommerceClosedOriginStoreIds].sort((a, b) => Number(a) - Number(b)),
         storeUniverseVerified,
         verifiedPriorityStoreIds,
         rejectedPriorityStoreIds,
