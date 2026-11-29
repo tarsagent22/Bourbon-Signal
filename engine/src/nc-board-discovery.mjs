@@ -3,6 +3,7 @@
 export const NC_REVIEWED_BOARD_WEBSITES = {
   'Indian Trail ABC Board': 'https://indiantrail.ncabcboards.com/',
   'Canton ABC Board': 'https://canton.ncabcboards.com/',
+  'Asheville ABC Board': 'https://ashevilleabc.com/',
   'Rowan/Kannapolis ABC Board': 'https://rowankannapolisabc.com/wordpress/',
   // The board's old domain now redirects to its Commission directory entry.
   'Locust ABC Board': 'https://abc2.nc.gov/districts/board/232',
