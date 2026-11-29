@@ -142,5 +142,6 @@ test('source ledger uses real evidence timestamps rather than a new shipment ret
 test('reviewed corrections use complete verified official domains',()=>{
   assert.equal(new URL(NC_REVIEWED_BOARD_WEBSITES['Indian Trail ABC Board']).hostname,'indiantrail.ncabcboards.com');
   assert.equal(new URL(NC_REVIEWED_BOARD_WEBSITES['Canton ABC Board']).hostname,'canton.ncabcboards.com');
+  assert.equal(NC_REVIEWED_BOARD_WEBSITES['Asheville ABC Board'], 'https://ashevilleabc.com/');
   assert.equal(new URL(NC_REVIEWED_BOARD_WEBSITES['Rowan/Kannapolis ABC Board']).hostname,'rowankannapolisabc.com');
 });

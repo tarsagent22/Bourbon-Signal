@@ -36,29 +36,42 @@ function observationFromResult(result, now, attempt = null, attemptIndex = 0) {
   };
 }
 
+export function mergeSourceSloHistories(histories, options = {}) {
+  const now = options.now || new Date().toISOString();
+  const nowMs = validTime(now);
+  if (nowMs == null) throw new TypeError('A valid source history cutoff is required');
+  const retentionMs = Math.max(SEVEN_DAY_WINDOW_MS, Number(options.retentionMs ?? 8 * 24 * 60 * 60_000));
+  const firstTimes = [];
+  const combined = new Map();
+
+  for (const history of histories) {
+    if (history?.contractVersion !== SOURCE_SLO_HISTORY_CONTRACT_VERSION || !Array.isArray(history.observations)) continue;
+    const first = validTime(history.firstObservedAt);
+    if (first != null && first <= nowMs) firstTimes.push(first);
+    for (const observation of history.observations) {
+      const observed = validTime(observation?.observedAt);
+      if (!observation?.id || !observation.sourceId || observed == null || observed > nowMs || observed < nowMs - retentionMs) continue;
+      combined.set(observation.id, observation);
+    }
+  }
+
+  const observations = [...combined.values()]
+    .sort((left, right) => Date.parse(left.observedAt) - Date.parse(right.observedAt) || left.id.localeCompare(right.id));
+  const firstObservedAt = firstTimes.length ? new Date(Math.min(...firstTimes)).toISOString() : observations[0]?.observedAt || now;
+  return { contractVersion: SOURCE_SLO_HISTORY_CONTRACT_VERSION, firstObservedAt, updatedAt: now, observations };
+}
+
 export function appendSourceSloObservations(history, results, options = {}) {
   const now = options.now || new Date().toISOString();
-  const prior = history?.contractVersion === SOURCE_SLO_HISTORY_CONTRACT_VERSION ? history : null;
-  const combined = new Map((prior?.observations || []).map((item) => [item.id, item]));
+  const observations = [];
   for (const result of results || []) {
     const attempts = Array.isArray(result?.attempts) && result.attempts.length ? result.attempts : [null];
     attempts.forEach((attempt, index) => {
       const observation = observationFromResult(result, now, attempt, index);
-      if (observation) combined.set(observation.id, observation);
+      if (observation) observations.push(observation);
     });
   }
-  const retentionMs = Math.max(SEVEN_DAY_WINDOW_MS, Number(options.retentionMs ?? 8 * 24 * 60 * 60_000));
-  const cutoff = Date.parse(now) - retentionMs;
-  const observations = [...combined.values()]
-    .filter((item) => validTime(item.observedAt) >= cutoff)
-    .sort((left, right) => Date.parse(left.observedAt) - Date.parse(right.observedAt) || left.id.localeCompare(right.id));
-  const firstObservedAt = prior?.firstObservedAt || observations[0]?.observedAt || now;
-  return {
-    contractVersion: SOURCE_SLO_HISTORY_CONTRACT_VERSION,
-    firstObservedAt,
-    updatedAt: now,
-    observations,
-  };
+  return mergeSourceSloHistories([history, { contractVersion: SOURCE_SLO_HISTORY_CONTRACT_VERSION, observations }], { ...options, now });
 }
 
 export function buildSevenDaySourceSloReport(history, options = {}) {

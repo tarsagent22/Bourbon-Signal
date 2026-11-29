@@ -6,6 +6,7 @@ import {
   SEVEN_DAY_WINDOW_MS,
   appendSourceSloObservations,
   buildSevenDaySourceSloReport,
+  mergeSourceSloHistories,
 } from '../src/sources/slo-report.mjs';
 
 const NOW = '2026-07-15T12:00:00.000Z';
@@ -155,4 +156,21 @@ test('persistent SLO history records each real retry attempt and exposes state e
     successfulSampleCount: 1,
     availabilityRatio: 0.5,
   }]);
+});
+
+test('dedicated artifacts restore failed-run attempts without duplicates or new source clocks', () => {
+  const failedAt = '2026-07-14T12:00:00.000Z';
+  const archived = appendSourceSloObservations(null, [
+    { sourceId: 'first', status: 'failed', attemptCount: 1, finishedAt: failedAt },
+  ], { now: failedAt });
+  const local = appendSourceSloObservations(archived, [
+    { sourceId: 'second', status: 'success', attemptCount: 1, finishedAt: NOW },
+  ], { now: NOW });
+  const merged = mergeSourceSloHistories([archived, local, archived], { now: NOW });
+  assert.equal(merged.firstObservedAt, failedAt);
+  assert.deepEqual(merged.observations, local.observations);
+  const report = buildSevenDaySourceSloReport(merged, { now: NOW });
+  assert.equal(report.observedSampleCount, 2);
+  assert.equal(report.successfulSampleCount, 1);
+  assert.equal(report.status, 'insufficient_history');
 });

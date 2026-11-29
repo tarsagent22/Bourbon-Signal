@@ -307,7 +307,15 @@ jobs:
           BOURBON_SIGNAL_LOCATION_STATES: OR
         run: npm run location:bible
 
+      - name: Restore durable source attempt history
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/restore-engine-source-history.mjs
+
       - name: Refresh all due customer-active states
+        id: collect-engine
         working-directory: engine
         env:
           BOURBON_SIGNAL_STATE_SCHEDULER: ${{ inputs.force_all_states == 'true' && '0' || '1' }}
@@ -797,6 +805,15 @@ jobs:
         with:
           path: engine/out/site
           key: inventory-published-site-${{ runner.os }}-${{ github.run_id }}
+
+      - name: Preserve source attempt history independently of publication
+        if: ${{ always() && steps.collect-engine.outcome != 'skipped' && steps.collect-engine.outcome != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: inventory-source-slo-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 14
+          if-no-files-found: ignore
+          path: engine/out/optimization/source-run-history.json
 
       - name: Preserve refresh diagnostics
         if: always()
