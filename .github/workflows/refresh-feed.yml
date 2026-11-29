@@ -300,6 +300,13 @@ jobs:
           BOURBON_SIGNAL_LOCATION_STATES: NC
         run: npm run location:bible
 
+      - name: Refresh Oregon official liquor store directory
+        if: ${{ !inputs.states || contains(inputs.states, 'OR') }}
+        working-directory: engine
+        env:
+          BOURBON_SIGNAL_LOCATION_STATES: OR
+        run: npm run location:bible
+
       - name: Refresh all due customer-active states
         working-directory: engine
         env:

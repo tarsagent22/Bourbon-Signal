@@ -3,11 +3,14 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { stableId } from './core/text.mjs';
 import {
+  assertCredibleOregonOfficialLocations,
   assertCredibleVirginiaOfficialLocations,
+  oregonOfficialStoreIdentity,
   parseArcgisFeaturesPayload,
   replaceRefreshedOfficialLocations,
   virginiaOfficialStoreIdentity,
 } from './location-identities.mjs';
+import oregonManifest from '../data/state-integration/OR.json' with { type: 'json' };
 
 const OUT_FILE = path.resolve('out/location-bible-official.json');
 const USER_AGENT = 'BourbonSignalLocationBible/0.1 (+https://bourbonsignal.com)';
@@ -33,6 +36,7 @@ const SOURCES = [
   {
     id: 'OR_ARCGIS', state: 'OR', source: 'Oregon OLCC liquor stores ArcGIS', sourceUrl: 'https://www.oregon.gov/olcc/liquorstores/pages/liquor-store-map.aspx',
     url: 'https://services.arcgis.com/uUvqNMGPm7axC2dD/arcgis/rest/services/Liquor_Stores_app_view/FeatureServer/1/query?where=1%3D1&outFields=*&returnGeometry=false&f=json',
+    minimumCheckIntervalMs: 6 * 60 * 60_000,
     parser: parseOregonArcgis
   },
   {
@@ -170,11 +174,30 @@ function parseVirginiaArcgis(text, source) {
 }
 
 function parseOregonArcgis(text, source) {
-  return parseFeatures(text).map(({ attributes: a }) => makeLocation({
-    state: 'OR', type: 'store', name: a.name || (a.Store_Numb ? `OLCC Store ${a.Store_Numb}` : null), address: a.Store_Addr, city: a.City,
-    lat: a.latitude || a.Latitude, lng: a.longitude || a.Longitude, source: source.source, sourceUrl: source.sourceUrl,
-    notes: [a.weekday ? `Weekday hours: ${a.weekday}` : null, a.sunday ? `Sunday: ${a.sunday}` : null].filter(Boolean).join('; ')
-  })).filter((l) => l.name || l.address);
+  const locations = [];
+  for (const { attributes } of parseFeatures(text)) {
+    const identity = oregonOfficialStoreIdentity(attributes?.Store_Numb);
+    const address = clean(attributes?.Store_Addr);
+    const city = clean(attributes?.City);
+    if (!identity || !address || !city) continue;
+    locations.push(makeLocation({
+      ...identity,
+      state: 'OR',
+      type: 'store',
+      name: clean(attributes.name) || `OLCC Store ${identity.id}`,
+      address,
+      city,
+      lat: attributes.latitude || attributes.Latitude,
+      lng: attributes.longitude || attributes.Longitude,
+      source: source.source,
+      sourceUrl: source.sourceUrl,
+      notes: [
+        attributes.weekday && 'Weekday hours: ' + attributes.weekday,
+        attributes.sunday && 'Sunday: ' + attributes.sunday,
+      ].filter(Boolean).join(' · '),
+    }));
+  }
+  return assertCredibleOregonOfficialLocations(locations, oregonManifest.storeIdentity.expectedKnownStores);
 }
 
 function parseUtahArcgis(text, source) {
@@ -362,6 +385,7 @@ async function main() {
   const previous = await readJson(OUT_FILE, { locations: [], sourceReports: [] });
   const collected = [];
   const freshReports = [];
+  const reportById = new Map((previous.sourceReports || []).map((report) => [report.id, report]));
   if (shouldCollectState('NC')) {
     try {
       const nc = await collectNorthCarolinaOfficialLocations();
@@ -375,14 +399,17 @@ async function main() {
   }
 
   for (const source of SOURCES.filter((candidate) => shouldCollectState(candidate.state))) {
+    const observedAt = new Date().toISOString();
+    const elapsedMs = Date.parse(observedAt) - Date.parse(reportById.get(source.id)?.observedAt || '');
+    if (source.minimumCheckIntervalMs && elapsedMs >= 0 && elapsedMs < source.minimumCheckIntervalMs) continue;
     try {
       const text = await fetchText(source.url);
       const records = source.parser(text, source);
       collected.push(...records);
-      freshReports.push({ id: source.id, state: source.state, status: 'ok', count: records.length, sourceUrl: source.sourceUrl });
+      freshReports.push({ id: source.id, state: source.state, status: 'ok', count: records.length, observedAt, sourceUrl: source.sourceUrl });
       console.log(`${source.id}: ${records.length} locations`);
     } catch (error) {
-      freshReports.push({ id: source.id, state: source.state, status: 'failed', error: error.message, sourceUrl: source.sourceUrl });
+      freshReports.push({ id: source.id, state: source.state, status: 'failed', error: error.message, observedAt, sourceUrl: source.sourceUrl });
       console.warn(`${source.id}: failed - ${error.message}`);
     }
   }
@@ -401,7 +428,6 @@ async function main() {
     refreshedSources,
   }).sort((a, b) => String(a.state).localeCompare(String(b.state)) || String(a.name).localeCompare(String(b.name)));
 
-  const reportById = new Map((previous.sourceReports || []).map((report) => [report.id, report]));
   for (const report of freshReports) reportById.set(report.id, report);
   const sourceReports = [...reportById.values()];
   const payload = { generatedAt: new Date().toISOString(), count: locations.length, sourceReports, locations };
