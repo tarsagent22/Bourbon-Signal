@@ -1,4 +1,5 @@
 import { standardBottleName } from "../../shared/standard-bottle-identity.ts";
+import { RADAR_GROUPED_PUSH_MIN_WATCHED_AREAS } from "../../shared/radar-grouped-push";
 import { readOwnerBottleRecords } from "@/lib/owner-admin-repository";
 import { expandCorrectedWatchNames } from "@/lib/admin-watch-aliases";
 import { createBottleMuteMatcher } from "@/lib/bottle-mutes";
@@ -40,7 +41,7 @@ import { reserveAlertDeliveryBatch, type AlertQueueMode } from "@/lib/alert-queu
 import type { AlertCandidateRecord, AlertChannel } from "@/lib/alert-queue/repository";
 import { ensureAlertDeliveryIdentityV2 } from "@/lib/alert-queue/clerk-migration";
 import { compactClerkAlertDelivery } from "@/lib/alert-queue/clerk-alert-metadata";
-import { alertDeliveryWindowStatus, isWithinMemberAlertDeliveryWindow, normalizeAlertDeliveryTimeZone } from "@/lib/alert-delivery-window";
+import { alertDeliveryWindowStatus, isWithinMemberAlertDeliveryWindow, memberAlertLocalDay, normalizeAlertDeliveryTimeZone } from "@/lib/alert-delivery-window";
 import { californiaAreaMatchesFields, matchedCaliforniaArea, normalizeCaliforniaAreas } from "@/lib/california-area";
 import { nevadaAreaMatchesFields, normalizeNevadaAreas } from "@/lib/nevada-area";
 import { matchedNewYorkArea, newYorkAreaMatchesFields, normalizeNewYorkAreas } from "@/lib/new-york-area";
@@ -48,6 +49,7 @@ import { matchedColoradoArea, coloradoAreaMatchesFields, normalizeColoradoAreas 
 import { firstAlertCreatedMetadata } from "@/lib/member-activation";
 import { buildExpoPushMessages, disablePushTokens, enabledPushTokens, pushPreferenceProjectionAllowsDelivery, sendExpoPushMessages } from "@/lib/push-devices";
 import { createProductionPushOutbox, drainPushOutbox } from "@/lib/alert-queue/push-outbox";
+import { readUnqueuedGroupedMemberAlerts } from "@/lib/alert-queue/grouped-member-inbox";
 import {
   CHARLOTTE_METRO_BOARD_GROUP,
   demandMetroAreaMatchesFields,
@@ -339,6 +341,32 @@ export function candidateMatchesBottlePrefs(candidate: CandidateAlert, alertMode
   const candidateName = normalizeBottleKey(asString(candidate.bottle) || asString(candidate.rawName) || asString(candidate.canonicalName));
   if (!candidateName) return false;
   return wanted.some((bottle) => candidateName === bottle || candidateName.includes(bottle) || bottle.includes(candidateName));
+}
+
+function useGroupedRadarPush(areas: AreaPreferences) {
+  return (areas.monitoringScopes?.length || 0) >= RADAR_GROUPED_PUSH_MIN_WATCHED_AREAS;
+}
+
+function pushReleaseKey(candidate: CandidateAlert) {
+  return normalizeBottleKey(standardBottleName(asString(candidate.canonicalName)
+    || asString(candidate.bottle) || asString(candidate.rawName)));
+}
+
+function instantFollowedBottleMatcher(enabled: boolean | undefined, bottles: BottleAlertPreferences) {
+  const keys = new Set(enabled ? [...bottles.bottleNames, ...bottles.bottleKeys]
+    .map(name => normalizeBottleKey(standardBottleName(name))).filter(Boolean) : []);
+  return (candidate: CandidateAlert) => keys.has(pushReleaseKey(candidate));
+}
+
+function summarizeRadarPush(children: CandidateAlert[], areas: AreaPreferences) {
+  const releases = new Set(children.map(pushReleaseKey).filter(Boolean));
+  const areaIds = new Set(areas.monitoringScopes?.filter(scope =>
+    children.some(child => candidateMatchesMonitoringScopes(child, [scope]))).map(scope => scope.id));
+  return { releaseCount: releases.size, areaCount: areaIds.size };
+}
+
+function groupedPushExpiry(candidate: CandidateAlert) {
+  return Date.parse(asString(candidate.signalAt)) + freshnessPolicyHours(candidate, "onSite", ALERT_EMAIL_MAX_FRESHNESS_HOURS) * 3_600_000;
 }
 
 function candidateMatchesEmailMode(candidate: CandidateAlert, mode: EmailAlertMode) {
@@ -1440,6 +1468,8 @@ export async function deliverPreferenceAlerts(req: Request, options: {
       const alertDeliveryTimeZone = normalizeAlertDeliveryTimeZone(privateMetadata.lifecycleTimeZone);
       const deliveryWindow = alertDeliveryWindowStatus(now, privateMetadata.lifecycleTimeZone);
       const memberDeliveryWindowOpen = isWithinMemberAlertDeliveryWindow(now, alertDeliveryTimeZone);
+      const areaPrefs = normalizeAreaPrefs(publicMetadata.areaPreferences, publicMetadata.monitoringScopes);
+      const groupedRadar = notificationPrefs.push.enabled && useGroupedRadarPush(areaPrefs) && (dryRun || queueMode === "active");
       let currentPushDevices = privateMetadata.pushDevices;
       const livePushRun = memberDeliveryWindowOpen && !dryRun && !baselineOnSiteOnly && !baselineEmailOnly && !baselineSmsOnly && ALERT_ONSITE_DELIVERY_ENABLED;
       let pushOutbox = livePushRun && notificationPrefs.push.enabled
@@ -1450,7 +1480,7 @@ export async function deliverPreferenceAlerts(req: Request, options: {
         summary.errors.push({ userId, message });
       };
       let pushTraceChildren: CandidateAlert[] = [];
-      const drainMemberPush = async () => {
+      const drainMemberPush = async (includeSummaries: boolean) => {
         if (!pushOutbox) return;
         const memberPushOutbox = pushOutbox;
         await drainPushOutbox(memberPushOutbox, userId, queueWorkerId, {
@@ -1463,32 +1493,52 @@ export async function deliverPreferenceAlerts(req: Request, options: {
             const prefs = normalizeNotificationPreferences(pub.notificationPreferences);
             const areas = normalizeAreaPrefs(pub.areaPreferences, pub.monitoringScopes);
             if (entitlement.tier === "free" || !prefs.push.enabled || !pushPreferenceProjectionAllowsDelivery(priv.pushPreferenceProjection) || !hasSavedAreaPreferences(areas)) return null;
-            const bottles = normalizeBottleAlertPreferences(pub.bottleAlertPreferences);
+            const storedBottles = normalizeBottleAlertPreferences(pub.bottleAlertPreferences);
+            const bottles = { ...storedBottles, bottleNames: expandCorrectedWatchNames(
+              [...storedBottles.bottleNames, ...storedBottles.bottleKeys], correctedBottleRecords, normalizeBottleKey,
+            ) };
+            const isInstantFollowedBottle = instantFollowedBottleMatcher(prefs.push.instantFollowedBottles, bottles);
+            const grouped = useGroupedRadarPush(areas);
+            const isSummary = Boolean(intent.summaryDay);
             const isMuted = createBottleMuteMatcher(await readBottleMutes(userId), muteCatalog);
             const attemptAt = new Date().toISOString();
             if (!isWithinMemberAlertDeliveryWindow(attemptAt, priv.lifecycleTimeZone)) return null;
+            if (isSummary && (!grouped || intent.summaryDay !== memberAlertLocalDay(attemptAt, priv.lifecycleTimeZone))) return null;
             const snapshotFresh = evaluateAlertSnapshotSafety({ generatedAt: batch.snapshot.generatedAt, now: attemptAt, maxAgeMinutes: Number(process.env.ALERT_SNAPSHOT_MAX_AGE_MINUTES || 45) }).safe;
             const wanted = new Set(intent.stableKeys);
-            const wantedChildren = candidates.flatMap(enumerateUnderlyingAlertChildren).filter(child => wanted.has(stableUnderlyingAlertKey(child)));
-            if (new Set(wantedChildren.map(stableUnderlyingAlertKey)).size !== wanted.size) return null;
-            const unmutedKeys = new Set(wantedChildren.filter(child => !isMuted(child)).map(stableUnderlyingAlertKey));
-            if (!unmutedKeys.size) return null;
-            const hidden = candidates.some(candidate=>enumerateUnderlyingAlertChildren(candidate).some(child=>child.sourceType === "community")) ? await new CommunitySafetyRepository().hiddenFor(userId) : {blocked:new Set<string>(),reported:new Set<string>()};
-            const children = candidates.flatMap(enumerateUnderlyingAlertChildren)
-              .filter(child=>CommunitySafetyRepository.candidateVisible(child,hidden))
-              .filter((child) => unmutedKeys.has(stableUnderlyingAlertKey(child)))
+            const wantedChildren = [...new Map(candidates.flatMap(enumerateUnderlyingAlertChildren)
+              .map(child => [stableUnderlyingAlertKey(child), child] as const)
+              .filter(([key]) => wanted.has(key))).values()];
+            if (!isSummary && wantedChildren.length !== wanted.size) return null;
+            const unmuted = wantedChildren.filter(child => !isMuted(child));
+            if (!unmuted.length || (!isSummary && grouped && !unmuted.every(isInstantFollowedBottle))) return null;
+            const hidden = unmuted.some(child => child.sourceType === "community")
+              ? await new CommunitySafetyRepository().hiddenFor(userId)
+              : { blocked: new Set<string>(), reported: new Set<string>() };
+            const eligible = unmuted
+              .filter(child => CommunitySafetyRepository.candidateVisible(child, hidden))
               .filter((child) => asString(child.sourceType) === "community" ? entitlement.canReceiveSightingsAlerts && prefs.sightings.enabled : snapshotFresh || Boolean(child.sourcePollId) || Boolean(child.sourceLaneId))
               .filter((child) => candidatePassesFreshOnSiteGuardrails(child, attemptAt))
               .filter((child) => alertRarityIsSelected(child.tier ?? child.rarityTier, prefs.rarityTiers))
               .filter((child) => candidateMatchesArea(child, areas) && candidateMatchesBottlePrefs(child, pub.alertMode, bottles));
-            if (new Set(children.map(stableUnderlyingAlertKey)).size !== unmutedKeys.size) return null;
-            if (!await runtimeSourceCandidatesStillValid(children)) return null;
-            const groups = groupCandidatesByLocation(children);
-            if (groups.length !== 1) return null;
-            const alert = { ...candidateToMemberAlert(userId, groups[0], attemptAt, areas), id: intent.alertId };
+            if (!eligible.length || (!isSummary && eligible.length !== unmuted.length)) return null;
+            let groups = groupCandidatesByLocation(eligible);
+            if (!await runtimeSourceCandidatesStillValid(eligible)) {
+              if (!isSummary) return null;
+              const valid = await Promise.all(groups.map(group => runtimeSourceCandidatesStillValid(enumerateUnderlyingAlertChildren(group))));
+              groups = groups.filter((_, index) => valid[index]);
+            }
+            if (!groups.length || (!isSummary && groups.length !== 1)) return null;
+            const children = groups.flatMap(enumerateUnderlyingAlertChildren);
+            const counts = isSummary ? summarizeRadarPush(children, areas) : undefined;
+            if (counts && (!counts.releaseCount || !counts.areaCount)) return null;
+            const alert = {
+              ...candidateToMemberAlert(userId, groups[0], attemptAt, areas), id: intent.alertId,
+              ...(counts ? { summary: counts } : {}),
+            };
             if (!memberAlertPassesFinalFreshness(alert, attemptAt)) return null;
             currentPushDevices = await ownedPushDevices(userId, priv.pushDevices);
-            if (!memberAlertPassesFinalFreshness(alert) || children.some((child) => !candidatePassesFreshOnSiteGuardrails(child)) || !await runtimeSourceCandidatesStillValid(children)) return null;
+            if (!memberAlertPassesFinalFreshness(alert) || children.some(child => !candidatePassesFreshOnSiteGuardrails(child)) || !await runtimeSourceCandidatesStillValid(children)) return null;
             pushTraceChildren = children;
             return { devices: currentPushDevices, messages: buildExpoPushMessages(enabledPushTokens(currentPushDevices), alert) };
           },
@@ -1520,13 +1570,12 @@ export async function deliverPreferenceAlerts(req: Request, options: {
               privateMetadata: { pushDevices: currentPushDevices },
             });
           },
-        });
+        }, includeSummaries);
       };
       // Push is additive. A missing/unavailable push schema must never block the
       // established on-site, email, or SMS channels.
-      const pushDrainReady = await isolatePushChannelFailure("drain", drainMemberPush, reportPushFailure);
+      const pushDrainReady = await isolatePushChannelFailure("drain", () => drainMemberPush(false), reportPushFailure);
       if (!pushDrainReady) pushOutbox = null;
-      const areaPrefs = normalizeAreaPrefs(publicMetadata.areaPreferences, publicMetadata.monitoringScopes);
       if (!hasSavedAreaPreferences(areaPrefs)) {
         summary.skippedNoAreaPreferences += 1;
         continue;
@@ -1670,7 +1719,7 @@ export async function deliverPreferenceAlerts(req: Request, options: {
 
         for (const candidate of draftOnSiteAlerts) {
           // A deduped or baselined group does not spend the member's send limit.
-          if (newOnSiteAlerts.length >= Math.max(1, MAX_ONSITE_ALERTS_PER_USER)) break;
+          if (!groupedRadar && newOnSiteAlerts.length >= Math.max(1, MAX_ONSITE_ALERTS_PER_USER)) break;
           const storeLabel = candidateStoreLabel(candidate);
           const reservation = await reserveQueuedGroup(userId, "onSite", candidate, (child) => ({
             bottle: asString(child.bottle, "Bottle signal"),
@@ -1687,11 +1736,14 @@ export async function deliverPreferenceAlerts(req: Request, options: {
 
         if (newOnSiteAlerts.length) summary.onSiteAlertsCreated += newOnSiteAlerts.length;
         if (dryRun && notificationPrefs.push.enabled) {
-          summary.pushNotificationsWouldSend += newOnSiteAlerts.flatMap((alert) => buildExpoPushMessages(enabledPushTokens(privateMetadata.pushDevices), alert)).length;
+          const isInstantFollowedBottle = instantFollowedBottleMatcher(notificationPrefs.push.instantFollowedBottles, bottlePrefs);
+          summary.pushNotificationsWouldSend += newOnSiteAlerts
+            .filter(alert => !groupedRadar || onSiteSourceCandidates.get(alert.id)?.some(isInstantFollowedBottle))
+            .flatMap(alert => buildExpoPushMessages(enabledPushTokens(privateMetadata.pushDevices), alert)).length;
         }
       }
 
-      if (pushOutbox && notificationPrefs.push.enabled && pushPreferenceProjectionAllowsDelivery(privateMetadata.pushPreferenceProjection)) {
+      if (pushOutbox && !groupedRadar && notificationPrefs.push.enabled && pushPreferenceProjectionAllowsDelivery(privateMetadata.pushPreferenceProjection)) {
         await pruneStaleOnSiteAlerts();
         const memberPushOutbox = pushOutbox;
         const pushEnqueueReady = await isolatePushChannelFailure("enqueue", async () => {
@@ -2047,7 +2099,22 @@ export async function deliverPreferenceAlerts(req: Request, options: {
 
         let createdRealAlert = newRecords.length > 0;
         await pruneStaleOnSiteAlerts();
-        if (newOnSiteAlerts.length) {
+        if (groupedRadar && queueRepository) {
+          const records = new Map(newOnSiteAlerts.map(alert => [alert.id, alert]));
+          for (const group of onSiteQueueGroups) {
+            const alert = records.get(group.alertId);
+            if (!alert) continue;
+            try {
+              await queueRepository.markBatchDelivered(group.candidates.map(candidate => candidate.id),
+                `clerk:${userId}:${group.alertId}`, now, { ...alert, groupedInbox: true });
+              createdRealAlert = true;
+              await traceRuntimeSourceCandidates(onSiteSourceCandidates.get(alert.id) || [], "onsite_committed", "onSite");
+            } catch (error) {
+              summary.queueFailures += 1;
+              summary.errors.push({ userId, message: `Radar inbox commit failed: ${error instanceof Error ? error.message : String(error)}` });
+            }
+          }
+        } else if (newOnSiteAlerts.length) {
           let onSiteInboxWritten = false;
           const nextOnSiteAlerts = [...newOnSiteAlerts, ...(alertInbox.recent || [])]
             .filter((alert, index, rows) => rows.findIndex((item) => item.dedupeKey === alert.dedupeKey) === index)
@@ -2124,7 +2191,47 @@ export async function deliverPreferenceAlerts(req: Request, options: {
           }
         }
       }
-      await drainMemberPush();
+      if (groupedRadar && pushOutbox && pushPreferenceProjectionAllowsDelivery(privateMetadata.pushPreferenceProjection)) {
+        const outbox = pushOutbox;
+        await isolatePushChannelFailure("enqueue", async () => {
+          const liveChildren = new Map(matchingPreferenceCandidates.flatMap(enumerateUnderlyingAlertChildren)
+            .filter(child => candidatePassesFreshOnSiteGuardrails(child))
+            .map(child => [stableUnderlyingAlertKey(child), child] as const));
+          const isInstantFollowedBottle = instantFollowedBottleMatcher(notificationPrefs.push.instantFollowedBottles, bottlePrefs);
+          const summaryDay = memberAlertLocalDay(now, alertDeliveryTimeZone);
+          const summaryKeys: string[] = [];
+          let summaryAlertId = "";
+          let summaryExpiresAt = 0;
+          // The durable inbox can recover from a worker stop between commit and enqueue.
+          for (const row of await readUnqueuedGroupedMemberAlerts(userId)) {
+            const alert = normalizeMemberAlertRecord(row.alert);
+            if (!alert) continue;
+            const instantKeys: string[] = [];
+            let instantExpiresAt = 0;
+            for (const key of row.stableKeys) {
+              const child = liveChildren.get(key);
+              if (!child) continue;
+              const expiresAt = groupedPushExpiry(child);
+              if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) continue;
+              if (isInstantFollowedBottle(child)) {
+                instantKeys.push(key);
+                instantExpiresAt = Math.max(instantExpiresAt, expiresAt);
+              } else {
+                summaryAlertId ||= alert.id;
+                summaryKeys.push(key);
+                summaryExpiresAt = Math.max(summaryExpiresAt, expiresAt);
+              }
+            }
+            if (instantKeys.length) await outbox.enqueue(userId, queueWorkerId, {
+              alertId: alert.id, stableKeys: instantKeys, expiresAt: new Date(instantExpiresAt).toISOString(),
+            });
+          }
+          if (summaryDay && summaryKeys.length) await outbox.enqueueSummary(userId, queueWorkerId, {
+            alertId: summaryAlertId, stableKeys: summaryKeys, expiresAt: new Date(summaryExpiresAt).toISOString(), summaryDay,
+          });
+        }, reportPushFailure);
+      }
+      await drainMemberPush(true);
       } finally {
         if (memberLeaseAcquired && memberLeaseRepository) {
           try {

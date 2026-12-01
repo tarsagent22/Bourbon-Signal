@@ -19,6 +19,12 @@ alter table alert_push_outbox add constraint alert_push_outbox_status_check
   check (status in ('pending','unknown','accepted','delivered','rejected','suppressed','expired','exhausted'));
 create index if not exists alert_push_outbox_pending on alert_push_outbox (user_id,next_attempt_at) where status='pending';
 
+alter table alert_push_outbox add column if not exists summary_day date;
+alter table alert_push_outbox add column if not exists summary_stable_keys text[];
+create index if not exists alert_push_outbox_summary_day on alert_push_outbox (user_id,summary_day) where summary_day is not null;
+create unique index if not exists alert_push_outbox_open_summary on alert_push_outbox (user_id,summary_day)
+  where summary_day is not null and status='pending' and attempt_count=0;
+
 create table if not exists alert_push_tickets (
   provider_ticket_id text primary key,
   outbox_id text not null references alert_push_outbox(id),

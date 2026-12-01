@@ -16,6 +16,9 @@ function load(path, overrides = {}) {
 const { PostgresPushOutbox, drainPushOutbox } = load('../src/lib/alert-queue/push-outbox.ts', { './runtime': { alertQueueConnectionString: () => { throw Error('NO PRODUCTION DATABASE'); } } });
 const { PostgresPushReceiptRepository } = load('../src/lib/push-receipts.ts', { './alert-queue/runtime': { createProductionAlertQueueSqlExecutor: () => { throw Error('NO PRODUCTION DATABASE'); } }, './alert-queue/postgres-repository': {} });
 const { sendExpoPushMessages, buildExpoPushMessages } = load('../src/lib/push-devices.ts', { './push-copy.ts': load('../src/lib/push-copy.ts') });
+const { readGroupedMemberInbox, updateGroupedMemberInbox, readUnqueuedGroupedMemberAlerts } = load('../src/lib/alert-queue/grouped-member-inbox.ts', {
+  './runtime': { alertQueueDatabaseConfigured: () => false },
+});
 const { CommunitySafetyRepository } = load('../src/lib/community-safety.ts', {
   './alert-queue/runtime': { createProductionAlertQueueSqlExecutor: () => sql },
 });
@@ -28,6 +31,7 @@ test.before(async () => {
   sql = { query: (text, params = []) => database.query(text, params) };
   // The in-memory database guarantees zero shared/public or production writes.
   await database.exec('create table alert_delivery_leases (lease_key text primary key, owner text, expires_at timestamptz)');
+  await database.exec('create table alert_candidates (id text primary key,user_id text,channel text,status text,payload jsonb,stable_match_key text,provider_message_id text,delivered_at timestamptz)');
   await database.exec('create table member_push_ownership (resource_hash text primary key,user_id text not null,binding_id text not null,expires_at timestamptz not null,updated_at timestamptz not null)');
   const schema = readFileSync(new URL('../src/lib/alert-queue/push-outbox.sql', import.meta.url), 'utf8');
   await database.exec(schema); await database.exec(schema);
@@ -146,6 +150,7 @@ test('missing schema fails closed before resolving tokens or sending',async()=>{
 // Execute the actual delivery function with the real PostgreSQL outbox. All Clerk,
 // ownership and provider boundaries are local fakes; no live SDK/service is invoked.
 const deliverySource = readFileSync(new URL('../src/lib/alert-delivery.ts',import.meta.url),'utf8');
+const groupedPolicyCode = ts.transpile(deliverySource.slice(deliverySource.indexOf('function useGroupedRadarPush'), deliverySource.indexOf('function candidateMatchesEmailMode')), {target:ts.ScriptTarget.ES2022});
 const deliveryCode = ts.transpile(deliverySource.slice(deliverySource.indexOf('export async function deliverPreferenceAlerts(')).replace('export async','async'),{target:ts.ScriptTarget.ES2022});
 const laneSource = readFileSync(new URL('../src/lib/source-lane.ts',import.meta.url),'utf8');
 const providerCode = ts.transpile(laneSource.slice(laneSource.indexOf('export async function invokeSourceProvider'),laneSource.indexOf('export class SourceLaneRepository')).replace('export async','async'),{target:ts.ScriptTarget.ES2022});
@@ -168,11 +173,18 @@ async function callerFixture() {
       return claimed;
     },
     baseline:async()=>{},
-    markBatchDelivered:async(ids,_providerMessageId,deliveredAt)=>{for(const row of queueCandidates.values())if(ids.includes(row.id)){row.status='delivered';row.deliveredAt=deliveredAt;}},
+    markBatchDelivered:async(ids,_providerMessageId,deliveredAt,memberAlert)=>{for(const row of queueCandidates.values())if(ids.includes(row.id)){row.status='delivered';row.deliveredAt=deliveredAt;row.memberAlert=memberAlert;}},
     markBatchFailed:async(ids,errorCode,_failedAt,retryAt)=>{for(const row of queueCandidates.values())if(ids.includes(row.id)){row.status=retryAt?'pending':'failed';row.lastErrorCode=errorCode;row.nextAttemptAt=retryAt;}},
   };
   const context={
     process:{env:{}},Date,Set,Map,Math,Number,String,createHash,CommunitySafetyRepository,
+    RADAR_GROUPED_PUSH_MIN_WATCHED_AREAS:3,standardBottleName:name=>name,
+    ALERT_EMAIL_MAX_FRESHNESS_HOURS:2,freshnessPolicyHours:()=>2,
+    candidateMatchesMonitoringScopes:(child,scopes)=>scopes.some(scope=>scope.id===child.area),
+    memberAlertLocalDay:timestamp=>timestamp.slice(0,10),
+    normalizeMemberAlertRecord:alert=>alert,
+    readUnqueuedGroupedMemberAlerts:async()=>[...queueCandidates.values()].filter(row=>row.memberAlert?.groupedInbox)
+      .map(row=>({alert:row.memberAlert,stableKeys:[row.stableMatchKey]})),
     // This fixture exercises the existing non-source-lane push path. Preserve
     // the real final provider boundary, while keeping new source I/O isolated.
     pollRuntimeSourceLanes:async()=>{},traceRuntimeSourceCandidates:async()=>{},persistRuntimeSourceDemand:async()=>{},
@@ -203,14 +215,14 @@ async function callerFixture() {
     groupCandidatesByLocation:cs=>cs,enumerateUnderlyingAlertChildren:c=>[c],stableUnderlyingAlertKey:c=>c.key,candidateLocationGroupKey:()=> 'location',candidateWithUnderlyingChildren:(candidate,children)=>children.length?candidate:null,
     alertRarityIsSelected:(tier,tiers)=>tiers.includes(tier),candidateMatchesArea:(_c,areas)=>areas.saved,candidateMatchesBottlePrefs:(_c,_mode,bottles)=>!bottles.deny,
     sortCandidatesForMember:()=>0,selectUnseenCandidate:(c,seen,legacy)=>seen.has(c.key)||legacy.has(c.dedupeKey)?null:c,
-    candidateStoreLabel:()=> 'Store',candidateToMemberAlert:(_u,c,now)=>({id:`alert-${now}`,dedupeKey:c.dedupeKey,underlyingStableKeys:[c.key],bottleName:c.bottle,storeLabel:'Store',matchedArea:'Area',signalAt:c.signalAt,freshnessLimitHours:2}),
+    candidateStoreLabel:()=> 'Store',candidateToMemberAlert:(_u,c,now)=>({id:`alert-${c.dedupeKey}-${now}`,dedupeKey:c.dedupeKey,underlyingStableKeys:[c.key],bottleName:c.bottle,storeLabel:'Store',matchedArea:'Area',signalAt:c.signalAt,freshnessLimitHours:2}),
     memberAlertPassesFinalFreshness:alert=>Date.now()-Date.parse(alert.signalAt)<alert.freshnessLimitHours*3600000,uniqueStrings:values=>[...new Set(values)],recentDeliverySet:()=>new Set(),recentUnderlyingDeliverySet:()=>new Set(),underlyingStableKeys:c=>[c.key],flattenUnderlyingStableKeys:cs=>cs.map(c=>c.key),firstAlertCreatedMetadata:()=>({activation:{}}),primaryEmailForUser:()=>'',
     ownedPushDevices:async(_u,devices)=>devices,enabledPushTokens:devices=>devices.length?['ExpoPushToken[aaaaaaaaaaaa]']:[],buildExpoPushMessages,
     durablePushTicketBindings:(_devices,tickets)=>tickets.map(ticket=>({ticketId:ticket.id,tokenHash:'a'.repeat(64),installationHash:'b'.repeat(64),bindingId:'caller-generation'})),
     sendOwnedExpoPushMessages:async(_u,devices)=>{sends++;assert.deepEqual(devices,sends===1?['live-v1']:['live-v2']);return sends===1?result(0,1):result(1,0);},
     disablePushTokens:d=>d,
   };
-  const ctx=vm.createContext(context);vm.runInContext(providerCode,ctx);vm.runInContext(deliveryCode,ctx);
+  const ctx=vm.createContext(context);vm.runInContext(providerCode,ctx);vm.runInContext(groupedPolicyCode,ctx);vm.runInContext(deliveryCode,ctx);
   return {user,candidate,context:ctx,run:options=>ctx.deliverPreferenceAlerts({}, {queueMode:'active',...(options||{})}),get sends(){return sends;},get inboxes(){return inboxes;},get reads(){return reads;},set failAfterInbox(v){failAfterInbox=v;},
     due:()=>sql.query("update alert_push_outbox set next_attempt_at=now()-interval '1 second' where user_id=$1",[userId]),
     state:async()=>(await sql.query('select * from alert_push_outbox where user_id=$1',[userId])).rows[0]};
@@ -280,4 +292,103 @@ test('actual caller: free, disabled push, dry run, baseline and shadow never dra
     if(options.baselineOnSiteOnly)f.context.flattenUnderlyingStableKeys=()=>[];
     await f.run(options);assert.equal(f.sends,1);
   }
+});
+
+test('one grouped outbox batch holds 20 minutes, dedupes episodes, and allows only two sends per member day', async () => {
+  const f = await fixture();
+  const day = '2026-12-01';
+  const enqueue = (keys, summaryDay = day) => repo.enqueueSummary(f.user, f.owner, {
+    alertId: 'summary-anchor', stableKeys: keys, expiresAt: new Date(Date.now() + 3_600_000).toISOString(), summaryDay,
+  });
+  const batches = async () => (await sql.query(
+    'select * from alert_push_outbox where user_id=$1 and summary_day is not null order by created_at,id', [f.user],
+  )).rows;
+  await enqueue(['first', 'episode-key']);
+  await enqueue(['first', 'second']);
+  const [draft] = await batches();
+  assert.deepEqual(draft.summary_stable_keys, ['first', 'second']);
+  assert.equal(new Date(draft.next_attempt_at) - new Date(draft.created_at), 20 * 60_000);
+  assert.ok((await repo.pending(f.user, f.owner)).every(row => !row.summaryDay));
+  await sql.query("update alert_push_outbox set next_attempt_at=now() where id=$1", [draft.id]);
+  assert.ok((await repo.pending(f.user, f.owner, false)).every(row => !row.summaryDay));
+  await repo.begin(f.user, f.owner, draft.id);
+  await enqueue(['third']);
+  const second = (await batches()).find(row => row.attempt_count === 0);
+  await sql.query("update alert_push_outbox set next_attempt_at=now() where id=$1", [second.id]);
+  await repo.begin(f.user, f.owner, second.id);
+  await enqueue(['fourth']);
+  assert.equal((await batches()).length, 2);
+  await enqueue(['fourth'], '2026-12-02');
+  assert.equal((await batches()).length, 3);
+});
+
+test('actual caller: broad watches write all matches into Radar and send one distinct-release summary', async () => {
+  const f = await callerFixture();
+  const scopes = ['a', 'b', 'c'].map(id => ({ id }));
+  f.user.publicMetadata.areaPreferences.monitoringScopes = scopes;
+  const candidates = [
+    { ...f.candidate, key: 'a', dedupeKey: 'a', area: 'a' },
+    { ...f.candidate, key: 'b', dedupeKey: 'b', area: 'b' },
+    { ...f.candidate, key: 'c', dedupeKey: 'c', area: 'b', bottle: 'Another Bottle' },
+    { ...f.candidate, key: 'd', dedupeKey: 'd', area: 'c', bottle: 'Expired Before Send' },
+  ];
+  f.context.readAlertCandidateBatch = async () => ({candidates,snapshot:{snapshotId:'test',generatedAt:new Date().toISOString()}});
+  const sent = [];
+  f.context.sendOwnedExpoPushMessages = async (_userId, _devices, messages) => { sent.push(...messages); return result(1, 0); };
+  const first = await f.run();
+  assert.equal(first.onSiteAlertsCreated, 4);
+  assert.equal(f.inboxes, 0, 'large batches persist in the durable inbox');
+  assert.equal(sent.length, 0);
+  assert.equal((await f.state()).summary_stable_keys.length, 4);
+  candidates.pop();
+  await f.due();
+  await f.run();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].title, '2 bottle releases detected in 2 watched areas');
+  assert.equal(sent[0].data.summary, true);
+});
+
+test('actual caller: an opted-in followed release can send immediately while routine matches wait', async () => {
+  const f = await callerFixture();
+  f.user.publicMetadata.areaPreferences.monitoringScopes = ['a', 'b', 'c'].map(id => ({ id }));
+  f.user.publicMetadata.notificationPreferences.push.instantFollowedBottles = true;
+  f.user.publicMetadata.bottleAlertPreferences.bottleNames = ['Bottle'];
+  const candidates = [
+    { ...f.candidate, key: 'followed', dedupeKey: 'followed', area: 'a' },
+    { ...f.candidate, key: 'routine', dedupeKey: 'routine', area: 'b', bottle: 'Bottle Extra' },
+  ];
+  f.context.readAlertCandidateBatch = async () => ({candidates,snapshot:{snapshotId:'test',generatedAt:new Date().toISOString()}});
+  const sent = [];
+  f.context.sendOwnedExpoPushMessages = async (_userId, _devices, messages) => { sent.push(...messages); return result(1, 0); };
+  await f.run();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].data.summary, undefined);
+  assert.deepEqual(Array.from(sent[0].bottleNames), ['Bottle']);
+  const rows = (await sql.query('select summary_stable_keys from alert_push_outbox where user_id=$1 and summary_day is not null',[f.user.id])).rows;
+  assert.deepEqual(rows[0].summary_stable_keys, ['routine']);
+});
+
+test('durable Radar inbox dedupes group rows, isolates accounts and persists read and archive state', async () => {
+  const f = await fixture();
+  const now = new Date().toISOString();
+  const stored = async (user, alert, key, sourceType = 'engine') => {
+    const payload = { memberAlert: { id: alert, groupedInbox: true, sourceType, readAt: null, archivedAt: null } };
+    await sql.query(`insert into alert_candidates values ($1,$2,'onSite','delivered',$3::jsonb,$4,$5,$6)`,
+      [`${user}:${key}`, user, JSON.stringify(payload), key, `clerk:${user}:${alert}`, now]);
+  };
+  await stored(f.user, 'group-one', 'first');
+  await stored(f.user, 'group-one', 'second');
+  await stored(f.user, 'group-community', 'third', 'community');
+  await stored('another-member', 'group-one', 'first');
+  assert.equal((await readGroupedMemberInbox(f.user, sql)).length, 2);
+  assert.equal((await readUnqueuedGroupedMemberAlerts(f.user, sql)).find(row => row.alert.id === 'group-one').stableKeys.length, 2);
+  await repo.enqueueSummary(f.user, f.owner, { alertId: 'group-one', stableKeys: ['first', 'second'], expiresAt: new Date(Date.now()+3_600_000).toISOString(), summaryDay: now.slice(0,10) });
+  assert.deepEqual(Array.from(await readUnqueuedGroupedMemberAlerts(f.user, sql), row => row.alert.id), ['group-community']);
+  await updateGroupedMemberInbox(f.user, 'mark_all_read', undefined, now, false, sql);
+  await updateGroupedMemberInbox(f.user, 'archive', 'group-one', now, false, sql);
+  const inbox = await readGroupedMemberInbox(f.user, sql);
+  assert.equal(inbox.find(alert => alert.id === 'group-one').readAt, now);
+  assert.equal(inbox.find(alert => alert.id === 'group-one').archivedAt, now);
+  assert.equal(inbox.find(alert => alert.id === 'group-community').readAt, null);
+  assert.equal((await readGroupedMemberInbox('another-member', sql))[0].readAt, null);
 });

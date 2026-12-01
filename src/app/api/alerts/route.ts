@@ -5,6 +5,8 @@ import { candidateCanUseOnSite, candidateMatchesArea, candidateMatchesBottlePref
 import { getServerEntitlements } from "@/lib/server-entitlements";
 import { withMemberAlertLease } from "@/lib/alert-queue/member-lease";
 import { readRequestedMemberAlert } from "@/lib/alert-queue/member-alert-lookup";
+import { readGroupedMemberInbox, updateGroupedMemberInbox } from "@/lib/alert-queue/grouped-member-inbox";
+import type { MemberAlertRecord } from "@/lib/notification-preferences";
 
 type CandidateAlert = Record<string, unknown>;
 
@@ -47,6 +49,14 @@ function reliabilitySummary(candidates: CandidateAlert[]) {
   };
 }
 
+function mergeMemberInbox(recent: MemberAlertRecord[], durable: unknown[], canReadCommunityAlerts: boolean) {
+  const records = normalizeAlertInboxMetadata({ recent: durable }).recent;
+  return [...new Map([...recent, ...records].map(alert => [alert.id, alert])).values()]
+    .filter(alert => alert.sourceType !== "community" || canReadCommunityAlerts)
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+    .slice(0, 100);
+}
+
 export async function GET(req: NextRequest) {
   const { userId } = await auth();
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -57,9 +67,9 @@ export async function GET(req: NextRequest) {
   const entitlements = await getServerEntitlements(user.publicMetadata);
   const notificationPrefs = normalizeNotificationPreferences(user.publicMetadata?.notificationPreferences);
   const canReadCommunityAlerts = entitlements.canReceiveSightingsAlerts && notificationPrefs.sightings.enabled;
-  const userAlerts = normalizeAlertInboxMetadata(privateMetadata.alertInbox).recent
-    .filter((alert) => alert.sourceType !== "community" || canReadCommunityAlerts)
-    .sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
+  const durable = await readGroupedMemberInbox(userId).catch(() => null);
+  if (!durable) return NextResponse.json({ error: "Radar inbox is temporarily unavailable." }, { status: 503 });
+  const userAlerts = mergeMemberInbox(normalizeAlertInboxMetadata(privateMetadata.alertInbox).recent, durable, canReadCommunityAlerts);
   const requestedAlert = req.nextUrl.searchParams.get("alert");
   if (requestedAlert && !userAlerts.some(alert => alert.id === requestedAlert)) {
     try {
@@ -154,9 +164,10 @@ export async function PATCH(req: NextRequest) {
     },
   });
 
-  const userAlerts = nextAlerts
-    .filter(canReadAlert)
-    .sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
+  if (body.action === "mark_read" || body.action === "mark_all_read" || body.action === "archive") {
+    await updateGroupedMemberInbox(userId, body.action, body.alertId, now, canReadCommunityAlerts);
+  }
+  const userAlerts = mergeMemberInbox(nextAlerts, await readGroupedMemberInbox(userId), canReadCommunityAlerts);
 
   return NextResponse.json({
     ok: true,

@@ -11,7 +11,7 @@ export function createProductionPushOutbox() {
 import type { SqlExecutor } from './postgres-repository';
 import type { ExpoPushMessage, sendExpoPushMessages } from '../push-devices';
 
-export type PushIntent = { id: string; alertId: string; stableKeys: string[]; attempts: number };
+export type PushIntent = { id: string; alertId: string; stableKeys: string[]; attempts: number; summaryDay?: string };
 export type DurablePushTicket = { ticketId: string; tokenHash: string; installationHash: string; bindingId: string };
 // All mutations are fenced by the same member lease used by registration/preferences and
 // the caller. Lock the lease row in the statement so takeover cannot race the mutation.
@@ -28,7 +28,7 @@ export class PostgresPushOutbox {
     if (!input.stableKeys.length) throw new Error('push_missing_episode_identity');
     await this.sql.query(`${fence}, fresh as materialized (
       select array(select k from unnest($6::text[]) k where not exists (
-        select 1 from alert_push_outbox prior where prior.user_id=$4 and k=any(prior.stable_keys)
+        select 1 from alert_push_outbox prior where prior.user_id=$4 and k=any(coalesce(prior.summary_stable_keys,prior.stable_keys))
       ) order by k) as keys from held
     ) insert into alert_push_outbox
       (id,user_id,alert_id,stable_keys,expires_at,status,attempt_count,next_attempt_at)
@@ -40,14 +40,44 @@ export class PostgresPushOutbox {
     // regrouping or an inbox-write failure gives the next draft a different alert ID.
     await this.assertHeld(userId,owner);
   }
-  async pending(userId: string, owner: string): Promise<PushIntent[]> {
+  // Keep the full batch off the legacy btree key, which is limited to one index entry.
+  async enqueueSummary(userId: string, owner: string, input: { alertId: string; stableKeys: string[]; expiresAt: string; summaryDay: string }) {
+    if (!input.stableKeys.length) return;
+    const result = await this.sql.query(`${fence}, fresh as materialized (
+      select array(select distinct k from unnest($6::text[]) k where not exists (
+        select 1 from alert_push_outbox prior where prior.user_id=$4 and k=any(coalesce(prior.summary_stable_keys,prior.stable_keys))
+      ) order by k) as keys from held
+    ), extended as (
+      update alert_push_outbox batch set
+        summary_stable_keys=array(select distinct k from unnest(batch.summary_stable_keys || fresh.keys) k order by k),
+        expires_at=least(greatest(batch.expires_at,$7::timestamptz),batch.created_at+interval '2 hours'),
+        updated_at=now()
+      from fresh where batch.user_id=$4 and batch.summary_day=$8::date and batch.status='pending'
+        and batch.attempt_count=0 and batch.expires_at>now() and cardinality(fresh.keys)>0
+      returning batch.id
+    ), created as (
+      insert into alert_push_outbox
+        (id,user_id,alert_id,stable_keys,expires_at,status,attempt_count,next_attempt_at,summary_day,summary_stable_keys)
+      select $3,$4,$5,fresh.keys[1:1],least($7::timestamptz,now()+interval '2 hours'),'pending',0,
+        now()+interval '20 minutes',$8::date,fresh.keys
+      from fresh where cardinality(fresh.keys)>0 and $7::timestamptz>now()+interval '20 minutes'
+        and not exists(select 1 from extended)
+        and (select count(*) from alert_push_outbox
+          where user_id=$4 and summary_day=$8::date and attempt_count>0)<2
+      on conflict do nothing returning id
+    ) select lease_key from held`,
+    [`member:${userId}`,owner,randomUUID(),userId,input.alertId,input.stableKeys,input.expiresAt,input.summaryDay]);
+    if (!result.rows.length) throw new Error('push_member_lease_lost');
+  }
+  async pending(userId: string, owner: string, includeSummaries = true): Promise<PushIntent[]> {
     await this.assertHeld(userId,owner);
     await this.sql.query(`${fence} update alert_push_outbox set status='expired',reason='expiry',updated_at=now()
       where user_id=$3 and status='pending' and expires_at<=now() and exists(select 1 from held)`,[`member:${userId}`,owner,userId]);
-    const result = await this.sql.query(`select id,alert_id,stable_keys,attempt_count from alert_push_outbox
+    const result = await this.sql.query(`select id,alert_id,coalesce(summary_stable_keys,stable_keys) as stable_keys,attempt_count,summary_day::text from alert_push_outbox
       where user_id=$1 and status='pending' and next_attempt_at<=now() and expires_at>now() and attempt_count<3
-      order by created_at,id limit 25`,[userId]);
-    return result.rows.map(row=>({id:String(row.id),alertId:String(row.alert_id),stableKeys:row.stable_keys as string[],attempts:Number(row.attempt_count)}));
+      and ($2::boolean or summary_day is null)
+      order by next_attempt_at,created_at,id limit 25`,[userId,includeSummaries]);
+    return result.rows.map(row=>({id:String(row.id),alertId:String(row.alert_id),stableKeys:row.stable_keys as string[],attempts:Number(row.attempt_count),...(row.summary_day ? {summaryDay:String(row.summary_day)} : {})}));
   }
   async begin(userId: string, owner: string, id: string) {
     // Unknown is durable BEFORE entering the ownership/provider boundary. A crash, lost
@@ -109,8 +139,8 @@ export async function drainPushOutbox(repository: PostgresPushOutbox,userId: str
   durableTickets?: (result: Awaited<ReturnType<typeof sendExpoPushMessages>>, devices: unknown) => DurablePushTicket[];
   accepted?: (result: Awaited<ReturnType<typeof sendExpoPushMessages>>) => Promise<void>;
   now?: () => string;
-}) {
-  for (const intent of await repository.pending(userId,owner)) {
+}, includeSummaries = true) {
+  for (const intent of await repository.pending(userId,owner,includeSummaries)) {
     await repository.assertHeld(userId,owner);
     const live = await adapters.resolve(intent); // failure before send remains safely pending
     if (!live || !live.messages.length) {

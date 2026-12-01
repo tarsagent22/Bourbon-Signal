@@ -4,6 +4,7 @@ import * as windowModule from "../src/lib/alert-delivery-window.ts";
 
 const {
   alertDeliveryWindowStatus,
+  memberAlertLocalDay,
   isWithinMemberAlertDeliveryWindow,
   normalizeAlertDeliveryTimeZone,
 } = ((windowModule as { default?: unknown }).default || windowModule) as typeof import("../src/lib/alert-delivery-window.ts");
@@ -50,4 +51,11 @@ test("reports outside-hours separately from an unavailable timezone", () => {
     reason: "open",
     localHour: 8,
   });
+});
+
+test("summary caps reset at member-local midnight across time zones", () => {
+  const timestamp = "2026-12-02T04:30:00Z";
+  assert.equal(memberAlertLocalDay(timestamp, "America/New_York"), "2026-12-01");
+  assert.equal(memberAlertLocalDay(timestamp, "UTC"), "2026-12-02");
+  assert.equal(memberAlertLocalDay(timestamp, "invalid"), "");
 });

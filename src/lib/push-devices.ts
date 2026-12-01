@@ -22,7 +22,7 @@ export interface ExpoPushMessage {
   sound: "default";
   title: string;
   body: string;
-  data: { screen: "radar"; alertId: string };
+  data: { screen: "radar"; alertId: string; summary?: true };
   priority: "high";
 }
 
@@ -110,6 +110,7 @@ export function buildExpoPushMessages(tokens: string[], alert: PushReportDetails
     matchedArea: alert.matchedArea, quantity: alert.quantity,
     quantityEstimate: alert.quantityEstimate, price: alert.price,
     allBottlesAllocated: alert.allBottlesAllocated,
+    ...(alert.summary ? { summary: alert.summary } : {}),
   };
   const preview = buildPushPreview(alert.id, bottleNames, reportDetails);
   // Bottle names are intentionally visible in notification previews. OS/provider
@@ -123,7 +124,7 @@ export function buildExpoPushMessages(tokens: string[], alert: PushReportDetails
     to,
     sound: "default",
     ...preview,
-    data: { screen: "radar", alertId: alert.id },
+    data: { screen: "radar", alertId: alert.id, ...(alert.summary ? { summary: true as const } : {}) },
     priority: "high",
   }));
 }
@@ -137,7 +138,11 @@ export async function sendExpoPushMessages(messages: ExpoPushMessage[], fetcher:
   for (let index = 0; index < messages.length; index += 100) {
     const chunk = messages.slice(index, index + 100);
     // Allowlist wire fields: internal dedupe identity must never reach an OS queue.
-    const payloadMessages = chunk.map(({ to, sound, priority, data, bottleNames, reportDetails }) => ({ to, sound, priority, ...buildPushPreview(data.alertId, bottleNames, reportDetails), data: { screen: "radar", alertId: data.alertId } }));
+    const payloadMessages = chunk.map(({ to, sound, priority, data, bottleNames, reportDetails }) => ({
+      to, sound, priority,
+      ...buildPushPreview(data.alertId, bottleNames, reportDetails),
+      data: { screen: "radar", alertId: data.alertId, ...(data.summary === true ? { summary: true } : {}) },
+    }));
     const response = await fetcher(EXPO_PUSH_ENDPOINT, { method: "POST", headers: expoHeaders(), body: JSON.stringify(payloadMessages) });
     if (!response.ok) throw new Error(`Expo push request failed (${response.status}).`);
     const payload = (await response.json().catch(() => ({}))) as { data?: Array<{ status?: string; id?: string; details?: { error?: string } }> };

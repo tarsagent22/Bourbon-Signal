@@ -3,12 +3,13 @@ const SIGNAL_ID = /^[a-zA-Z0-9._:-]{1,260}$/;
 
 type RadarNotificationRoute = {
   pathname: "/(app)/(tabs)/radar";
-  params: { section: "matches"; alert: string; request?: string };
+  params: { section: "matches"; alert?: string; request?: string };
 };
 
 export function radarRouteForNotificationData(input: unknown): RadarNotificationRoute | null {
   const data = input && typeof input === "object" && !Array.isArray(input) ? input as Record<string, unknown> : null;
   if (data?.screen !== "radar") return null;
+  if (data.summary === true) return { pathname: "/(app)/(tabs)/radar", params: { section: "matches" } };
   // The opaque, member-bound alert id is resolved only after authenticated inbox
   // refresh. Notification data never contains bottle, store, or area details.
   const alertId = typeof data.alertId === "string" ? data.alertId.trim() : "";

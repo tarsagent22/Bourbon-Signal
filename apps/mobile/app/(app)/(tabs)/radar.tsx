@@ -21,6 +21,7 @@ import { ALERT_RARITY_TIERS, compactWatchedBottles, monitoringScopesChanged, pre
 import { radarPushState, type PushRecoveryAction } from "../../../src/radar/radar-push-state";
 import { disableRadarPush, enableRadarPush, radarPushDeviceId, radarPushPermission, refreshRadarPushIfEnabled, watchRadarPushToken } from "../../../src/push/push-registration";
 import { signalRouteForRequestedAlert } from "../../../src/push/push-navigation";
+import { RADAR_GROUPED_PUSH_MIN_WATCHED_AREAS } from "../../../../../shared/radar-grouped-push";
 import { colors, typeScale, fonts, layout, typography } from "../../../src/theme";
 
 import { partitionRadarAlerts, radarLocationSummary, radarSetupNeeded, radarSetupStatus } from "../../../src/radar/radar-presentation";
@@ -140,7 +141,14 @@ export default function RadarScreen() {
   useEffect(() => () => { loadSequence.current += 1; }, [api]);
   useScreenRevalidation(() => load());
   useEffect(() => { if (requestedSection === "settings") setView("settings"); }, [requestedSection, request]);
-  useEffect(() => { if (requestedSection === "matches" && request) { setView("matches"); void load(true); } }, [load, requestedSection, request]);
+  useEffect(() => {
+    if (requestedSection === "matches" && request) {
+      setView("matches");
+      setOpenedNotificationAlert(null);
+      setActionError("");
+      void load(true);
+    }
+  }, [load, requestedSection, request]);
   useEffect(() => {
     if (!request || !requestedAlert || handledPushRequests.current.has(request)) return;
     let active = true;
@@ -547,6 +555,7 @@ function WatchlistView({ pushNeedsAttention, pushRecoveryAction, onRecoverPush, 
           : pushRecoveryAction === "retry-disable" ? "Could not turn off" : "Connection failed"
     : pushStatus?.enabled && pushPermission === "granted" ? "On" : "Off";
   const selectedInEditor = editorState ? scopesForState(draftScopes, editorState.code) : [];
+  const groupedPush = preferences.monitoringScopes.length >= RADAR_GROUPED_PUSH_MIN_WATCHED_AREAS && preferences.notificationPreferences.push.enabled;
   const editorHasChanges = Boolean(editorState && monitoringScopesChanged(preferences.monitoringScopes, selectedInEditor, editorState.code));
   const selectedRows = selectedInEditor.filter(scope => scope.type !== "state" && (!areaQuery.trim() || scope.label.toLowerCase().includes(areaQuery.trim().toLowerCase()))).map(scope => ({ id: scope.id, level: scope.type, state: scope.state, name: scope.label }));
   const visibleRows = [...selectedRows, ...areaPage.filter(row => !selectedRows.some(scope => scope.id === row.id))];
@@ -568,7 +577,7 @@ function WatchlistView({ pushNeedsAttention, pushRecoveryAction, onRecoverPush, 
     <SectionTitle>Bottles</SectionTitle>
     <View style={styles.choiceRow}><Choice disabled={saving} selected={preferences.alertMode === "specific_bottles"} label="Specific bottles" onPress={() => void onSave({ alertMode: "specific_bottles" })} /><Choice disabled={saving} selected={preferences.alertMode === "anything_notable"} label="All notable bottles" onPress={() => void onSave({ alertMode: "anything_notable" })} /></View>
     <Text style={styles.muted}>{preferences.alertMode === "anything_notable" ? "Any bottle in your selected tiers." : "Your bottle list and selected tiers must both match."}</Text>
-    {preferences.alertMode === "specific_bottles" ? <BottleWatchlist catalog={catalog} preferences={preferences} query={query} saving={saving} watchedKeys={watchedKeys} watchedNames={watchedNames} onQuery={onQuery} onSetWatching={onSetWatching} /> : null}
+    {preferences.alertMode === "specific_bottles" || groupedPush && preferences.notificationPreferences.push.instantFollowedBottles ? <BottleWatchlist catalog={catalog} preferences={preferences} query={query} saving={saving} watchedKeys={watchedKeys} watchedNames={watchedNames} onQuery={onQuery} onSetWatching={(name, watched, preserveMode) => onSetWatching(name, watched, preserveMode || preferences.alertMode === "anything_notable")} /> : null}
     <View style={styles.headingRow}><SectionTitle>Bottle tiers</SectionTitle><Pressable accessibilityRole="button" accessibilityLabel="About bottle tiers" accessibilityState={{ expanded: showTierHelp }} onPress={() => setShowTierHelp(value => !value)} style={styles.infoButton}><Text style={styles.chipText}>ⓘ</Text></Pressable></View>
     <View style={styles.choiceRow}>{ALERT_RARITY_TIERS.map((tier) => <RarityChoice disabled={saving} key={tier} label={tier[0].toUpperCase() + tier.slice(1)} selected={preferences.notificationPreferences.rarityTiers.includes(tier)} onPress={() => void onSave({ notificationPreferences: { rarityTiers: toggleAlertRarity(preferences.notificationPreferences.rarityTiers, tier) } })} />)}</View>
 
@@ -585,6 +594,12 @@ function WatchlistView({ pushNeedsAttention, pushRecoveryAction, onRecoverPush, 
     <OpenSection>
       {pushNeedsAttention ? <View style={styles.toggleRow}><View style={styles.flex}><Text style={styles.listTitle}>Push Notifications</Text><Text style={styles.muted}>{pushDetail}</Text></View><TextAction label={pushBusy ? "WORKING…" : pushRecoveryAction === "settings" ? "OPEN SETTINGS" : "RETRY"} disabled={saving || pushBusy} onPress={onRecoverPush} /></View>
         : <ToggleRow label="Push Notifications" detail={pushDetail} disabled={saving || pushBusy} value={Boolean(pushStatus?.enabled && pushStatus.currentDeviceRegistered !== false && pushPermission === "granted" && !pushError)} onValueChange={onTogglePush} />}
+      {groupedPush ? <>
+        <Text style={styles.muted}>Radar groups new matches into up to two push summaries a day.</Text>
+        <ToggleRow label="Instant alerts for followed bottles" detail="Send a push as soon as a bottle on your watchlist matches." disabled={saving}
+          value={preferences.notificationPreferences.push.instantFollowedBottles === true}
+          onValueChange={async (instantFollowedBottles) => Boolean(await onSave({ notificationPreferences: { push: { instantFollowedBottles } } }))} />
+      </> : null}
       <ToggleRow label="Community sightings" detail="Alerts when other members post in your area" disabled={saving} value={preferences.notificationPreferences.sightings.enabled} onValueChange={async (enabled) => Boolean(await onSave({ notificationPreferences: { sightings: { enabled } } }))} />
     </OpenSection>
 
