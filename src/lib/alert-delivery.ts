@@ -343,7 +343,7 @@ export function candidateMatchesBottlePrefs(candidate: CandidateAlert, alertMode
   return wanted.some((bottle) => candidateName === bottle || candidateName.includes(bottle) || bottle.includes(candidateName));
 }
 
-function useGroupedRadarPush(areas: AreaPreferences) {
+function hasBroadRadarWatch(areas: AreaPreferences) {
   return (areas.monitoringScopes?.length || 0) >= RADAR_GROUPED_PUSH_MIN_WATCHED_AREAS;
 }
 
@@ -1469,7 +1469,7 @@ export async function deliverPreferenceAlerts(req: Request, options: {
       const deliveryWindow = alertDeliveryWindowStatus(now, privateMetadata.lifecycleTimeZone);
       const memberDeliveryWindowOpen = isWithinMemberAlertDeliveryWindow(now, alertDeliveryTimeZone);
       const areaPrefs = normalizeAreaPrefs(publicMetadata.areaPreferences, publicMetadata.monitoringScopes);
-      const groupedRadar = notificationPrefs.push.enabled && useGroupedRadarPush(areaPrefs) && (dryRun || queueMode === "active");
+      const groupedRadar = notificationPrefs.push.enabled && hasBroadRadarWatch(areaPrefs) && (dryRun || queueMode === "active");
       let currentPushDevices = privateMetadata.pushDevices;
       const livePushRun = memberDeliveryWindowOpen && !dryRun && !baselineOnSiteOnly && !baselineEmailOnly && !baselineSmsOnly && ALERT_ONSITE_DELIVERY_ENABLED;
       let pushOutbox = livePushRun && notificationPrefs.push.enabled
@@ -1498,7 +1498,7 @@ export async function deliverPreferenceAlerts(req: Request, options: {
               [...storedBottles.bottleNames, ...storedBottles.bottleKeys], correctedBottleRecords, normalizeBottleKey,
             ) };
             const isInstantFollowedBottle = instantFollowedBottleMatcher(prefs.push.instantFollowedBottles, bottles);
-            const grouped = useGroupedRadarPush(areas);
+            const grouped = hasBroadRadarWatch(areas);
             const isSummary = Boolean(intent.summaryDay);
             const isMuted = createBottleMuteMatcher(await readBottleMutes(userId), muteCatalog);
             const attemptAt = new Date().toISOString();

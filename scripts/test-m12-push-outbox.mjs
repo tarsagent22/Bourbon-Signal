@@ -150,7 +150,7 @@ test('missing schema fails closed before resolving tokens or sending',async()=>{
 // Execute the actual delivery function with the real PostgreSQL outbox. All Clerk,
 // ownership and provider boundaries are local fakes; no live SDK/service is invoked.
 const deliverySource = readFileSync(new URL('../src/lib/alert-delivery.ts',import.meta.url),'utf8');
-const groupedPolicyCode = ts.transpile(deliverySource.slice(deliverySource.indexOf('function useGroupedRadarPush'), deliverySource.indexOf('function candidateMatchesEmailMode')), {target:ts.ScriptTarget.ES2022});
+const groupedPolicyCode = ts.transpile(deliverySource.slice(deliverySource.indexOf('function hasBroadRadarWatch'), deliverySource.indexOf('function candidateMatchesEmailMode')), {target:ts.ScriptTarget.ES2022});
 const deliveryCode = ts.transpile(deliverySource.slice(deliverySource.indexOf('export async function deliverPreferenceAlerts(')).replace('export async','async'),{target:ts.ScriptTarget.ES2022});
 const laneSource = readFileSync(new URL('../src/lib/source-lane.ts',import.meta.url),'utf8');
 const providerCode = ts.transpile(laneSource.slice(laneSource.indexOf('export async function invokeSourceProvider'),laneSource.indexOf('export class SourceLaneRepository')).replace('export async','async'),{target:ts.ScriptTarget.ES2022});

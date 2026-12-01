@@ -10,7 +10,7 @@ import * as safetyModule from '../../src/lib/community-safety.ts';
 const { CommunitySafetyRepository } = ((safetyModule as { default?: unknown }).default || safetyModule) as typeof import('../../src/lib/community-safety.ts');
 const { ensureAlertDeliveryIdentityV2 } = ((migrationModule as { default?: unknown }).default || migrationModule) as typeof import('../../src/lib/alert-queue/clerk-migration.ts');
 const source = readFileSync(new URL('../../src/lib/alert-delivery.ts',import.meta.url),'utf8');
-const groupedPolicy = source.slice(source.indexOf('function useGroupedRadarPush'), source.indexOf('function candidateMatchesEmailMode'));
+const groupedPolicy = source.slice(source.indexOf('function hasBroadRadarWatch'), source.indexOf('function candidateMatchesEmailMode'));
 const code = ts.transpile(groupedPolicy + source.slice(source.indexOf('export async function deliverPreferenceAlerts(')).replace('export async','async'),{target:ts.ScriptTarget.ES2022});
 // Executes the actual delivery function with synthetic external services. Lane
 // authority and tracing are supplied by the caller's real SQL repository.
