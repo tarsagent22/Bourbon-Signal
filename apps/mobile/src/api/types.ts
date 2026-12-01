@@ -262,7 +262,7 @@ export interface MemberPreferences {
   notificationPreferences: {
     rarityTiers: Array<"unicorn" | "allocated" | "limited">;
     onSite: { enabled: boolean };
-    push: { enabled: boolean };
+    push: { enabled: boolean; instantFollowedBottles?: boolean };
     email: { enabled: boolean; mode: "all" | "major_only" };
     sms: { enabled: boolean; available: boolean; verified: boolean; mode: "major_only" | "specific_bottles"; phone?: string };
     sightings: { enabled: boolean };
