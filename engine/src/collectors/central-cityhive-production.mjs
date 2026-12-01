@@ -170,10 +170,12 @@ export async function collectCentralCityHiveProductionState(config,bible,options
     concurrency:1,perDomain:1,schedule:false,timeoutMs:Math.min(Number(options.sourceRunnerOptions?.timeoutMs)||budget,budget),maxAttempts:1});
   const source=run.results[0],value=source.ok?source.value:null;
   let ecwid=null,ecwidError=null;
-  if(state==='DE'&&source.ok){try{
+  if(state==='DE'){try{
+    // Banks has its own merchant, host and retry clock. CityHive's source
+    // hold remains in force without suppressing this independent observation.
     const result=await collectDelawareEcwidResearch(delawareEcwidResearchSource('DE'),bible,{...options.ecwidOptions,
-      clocksFile:path.resolve('out/cache/central-cityhive-production/DE-ecwid-attempt.json'),
-      cacheFile:path.resolve('out/cache/central-cityhive-production/DE-ecwid.json'),
+      clocksFile:options.ecwidOptions?.clocksFile ?? path.resolve('out/cache/central-cityhive-production/DE-ecwid-attempt.json'),
+      cacheFile:options.ecwidOptions?.cacheFile ?? path.resolve('out/cache/central-cityhive-production/DE-ecwid.json'),
       allowPromotedProduction:true,env:options.env||process.env,signal:options.signal});
     ecwid=result;
   }catch(error){ecwidError=error;}}
@@ -188,10 +190,13 @@ export async function collectCentralCityHiveProductionState(config,bible,options
       sourceProductBinding:{...row.sourceProductBinding,productionOnSiteOnly:true,productionCohortSha256:cohort}});
   }
   const outputSignals=[...(value?.signals||[]),...extraRows];
+  const ecwidComplete=ecwid?.metadata?.complete===true;
+  const sourceObservedAt=[value?.metadata?.sourceObservedAt,ecwidComplete?ecwid.metadata.sourceObservedAt:null]
+    .filter(clock=>Number.isFinite(Date.parse(clock))).sort().at(-1)??null;
   const stateStatus=source.ok
-    ?(state==='DE'&&ecwid?.metadata?.complete!==true?(outputSignals.length?'partial_useful':'blocked'):(outputSignals.length?'useful':'monitored_no_current_inventory'))
-    :'blocked';
-  return{state,label:config.label,tier:config.tier,strategy:config.strategy,cadence:config.cadence,startedAt,finishedAt,lastGoodAt:value?.metadata.sourceObservedAt||null,
+    ?(state==='DE'&&!ecwidComplete?(outputSignals.length?'partial_useful':'blocked'):(outputSignals.length?'useful':'monitored_no_current_inventory'))
+    :(extraRows.length?'partial_useful':'blocked');
+  return{state,label:config.label,tier:config.tier,strategy:config.strategy,cadence:config.cadence,startedAt,finishedAt,lastGoodAt:sourceObservedAt,
     status:stateStatus,stale:false,signals:outputSignals,
     sources:[{sourceRuntimeId:id,label,url:source.sourceUrl,ok:source.ok,status:source.error?.status||(source.ok?200:source.status),
       signalType:'retailer_store_inventory_result',matchedBottleCount:value?.signals.length||0,error:source.error?.message||null},
@@ -199,7 +204,13 @@ export async function collectCentralCityHiveProductionState(config,bible,options
         url:'https://bankswinesandspirits.com/products/old-forester-bws-single-barrel-bourbon-barrel-strength-750ml',
         ok:ecwid?.metadata?.complete===true,status:ecwidError?.status||(ecwid?.metadata?.complete?200:ecwid?.metadata?.requests?.at(-1)?.status||0),
         signalType:'retailer_store_inventory_result',matchedBottleCount:extraRows.length,error:ecwidError?.message||null}]:[])],
-    sourceResults:[{...summarizeSourceResult(source),lastGoodAt:value?.metadata.sourceObservedAt||null,alertable:false},...(state==='DE'?[{sourceRuntimeId:'de:ecwid-pickup',label:'Banks Wines & Spirits Millville first-party pickup',ok:!!ecwid?.metadata?.complete,status:ecwid?.metadata?.complete?200:ecwidError?.status||0,alertable:false,lastGoodAt:ecwid?.metadata?.sourceObservedAt||null}]:[])],sourceCircuitState:run.circuitState,
+    sourceResults:[{...summarizeSourceResult(source),lastGoodAt:value?.metadata.sourceObservedAt||null,alertable:false},...(state==='DE'?[{
+      sourceId:'de:ecwid-pickup',sourceRuntimeId:'de:ecwid-pickup',label:'Banks Wines & Spirits Millville first-party pickup',
+      ok:ecwidComplete,status:ecwidComplete?'success':ecwid?.status==='not_due'?'not_due':'failed',alertable:false,
+      startedAt:ecwid?.startedAt||null,checkedAt:ecwid?.metadata?.sourceObservedAt||null,
+      lastGoodAt:ecwidComplete?ecwid.metadata.sourceObservedAt:null,attemptCount:Number((ecwid?.metadata?.requests?.length||0)>0),
+      recordCount:extraRows.length,
+    }]:[])],sourceCircuitState:run.circuitState,
     roadblocks:[...(source.ok?[]:[{state,source:label,sourceRuntimeId:id,url:source.sourceUrl,status:source.error?.status||source.status,error:source.error?.message||'CityHive observation failed'}]),...(ecwidError?[{state,source:'Banks Wines & Spirits Millville first-party pickup',sourceRuntimeId:'de:ecwid-pickup',status:ecwidError.status||0,error:ecwidError.message}]:[])],
     metadata:{cityhive:value?.metadata||null,ecwid:state==='DE'?ecwid?.metadata||{complete:false,error:ecwidError?.message||'not_due_or_unavailable'}:null,
       requestCount:(value?.accounting?.requestCount??requests)+(state==='DE'?(ecwid?.metadata?.requests?.length||0):0),allDeliveryDisabled:true}};

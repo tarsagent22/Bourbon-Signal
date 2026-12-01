@@ -6,6 +6,7 @@ import { isWyomingGroceryProductionInventory } from '../../engine/src/wyoming-gr
 import { isLouisianaAlaskaGroceryCanaryPreview } from '../../engine/src/laak-canary-preview-policy.mjs';
 import { isLouisianaAlaskaGroceryOnSiteSignal } from '../../engine/src/louisiana-alaska-grocery-policy.mjs';
 import { isCentralCityHiveProductionOnSiteSignal } from '../../engine/src/central-cityhive-policy.mjs';
+import { isDelawareEcwidProductionOnSiteSignal } from '../../engine/src/delaware-ecwid-production-policy.mjs';
 import { currentInventoryMaxAgeMs, inventoryConfirmationTimestamp, publicDropMaxAgeMs } from '../../engine/src/customer-drop-freshness.mjs';
 import { dropFreshnessTime } from "./drop-feed-policy.ts";
 import { isUserFacingDropSignal } from "./drop-feed-visibility.ts";
@@ -340,6 +341,8 @@ function reviewedInventoryWithOverdueSibling(drop: PublicDropEvidenceInput, opti
     case "WY": return isWyomingGroceryProductionInventory(drop);
     case "TN": return isTennesseeRetailerInventory(drop);
     case "IN": return isIndianaRetailerInventory(drop);
+    case "DE": return isDelawareEcwidProductionOnSiteSignal(proofInput, { nowMs: asTimestamp(options.asOf) })
+      || isCentralCityHiveProductionOnSiteSignal(drop, { nowMs: asTimestamp(options.asOf) });
     default: return isLouisianaAlaskaGroceryOnSiteSignal(drop)
       || isCentralCityHiveProductionOnSiteSignal(drop, { nowMs: asTimestamp(options.asOf) });
   }

@@ -11,6 +11,10 @@ import {parseDelawareEcwidCapture} from '../src/research-delaware-ecwid.mjs';
 import {BourbonBible} from '../src/core/bible.mjs';
 import sourceData from '../data/de-ecwid-research-source.json' with {type:'json'};
 import {librarySourceSearchTerms} from '../src/library-search-runtime.mjs';
+import {guardStateReport} from '../src/state-report-guard.mjs';
+import {canonicalizeSignal} from '../src/operational-report.mjs';
+import {bibleLookup,buildDrops} from '../src/export-site-contract.mjs';
+import {isPublicDropFeedEligible,publicDropDegradedStateReasons} from '../../src/lib/public-drop-evidence.ts';
 import {mkdtemp,rm} from 'node:fs/promises';
 import path from 'node:path';
 import {tmpdir} from 'node:os';
@@ -56,7 +60,7 @@ test('Delaware Banks visibility accepts only the reviewed exact, fresh, binary p
   assert.equal(isDelawareEcwidProductionOnSiteSignal({...row,observedAt:new Date(nowMs-3*60*60_000).toISOString()},{nowMs}),false);
 });
 
-test('Delaware production transform accepts the held exact pickup parser row without publishing its count',async()=>{
+test('Delaware publishes a fresh Banks row through a durable CityHive hold',async t=>{
   const bible=await BourbonBible.load(new URL('../out/bourbon-bible.json',import.meta.url));
   const initialState=JSON.stringify(JSON.stringify({profile:{profile:{storeId:130511528,storeName:'Banks Wines & Spirits',siteUrl:sourceData.source.origin,countryCode:'US',storeClosed:false,storeSuspended:false}}}));
   const home=`<script>window.initialState = ${initialState};</script><div class="ins-tile__address">${sourceData.source.premise.address}</div><main>${sourceData.source.premise.pickupPolicy}</main>`;
@@ -70,6 +74,44 @@ test('Delaware production transform accepts the held exact pickup parser row wit
     sourceProductBinding:{...row.sourceProductBinding,productionOnSiteOnly:true,productionCohortSha256:centralCityHiveProductionCohortKey('DE')}};
   assert.equal(production.quantity,0);assert.equal(production.quantityIsExact,false);assert.equal(production.raw.reportedQuantity,undefined);
   assert.equal(isDelawareEcwidProductionOnSiteSignal(production,{nowMs}),true);
+
+  const scratch=await mkdtemp(path.join(tmpdir(),'de-independent-pickup-'));
+  t.after(()=>rm(scratch,{recursive:true,force:true}));
+  const config=ALL_STATE_SOURCES.find(row=>row.id==='DE');
+  const calls=[];
+  const options={
+    cityHiveSourceOptions:{incidentDir:scratch,cacheDir:scratch,fetchText:async url=>{
+      calls.push(url);
+      return {url,status:429,ok:false,text:'',retryAfterSeconds:90000};
+    }},
+    ecwidOptions:{clocksFile:path.join(scratch,'banks-attempt.json'),cacheFile:path.join(scratch,'banks-result.json'),fetchText:async url=>{
+      calls.push(url);
+      return {url,status:200,ok:true,text:url===sourceData.source.homeUrl?home:product};
+    }},
+  };
+  const first=await collectCentralCityHiveProductionState(config,bible,options);
+  const second=await collectCentralCityHiveProductionState(config,bible,options);
+  assert.equal(calls.length,3);
+  assert.deepEqual(calls.slice(1),[sourceData.source.homeUrl,sourceData.product.url]);
+  assert.equal(first.status,'partial_useful');
+  assert.equal(first.sourceResults.find(source=>source.sourceId==='de:ecwid-pickup').status,'success');
+  assert.equal(second.metadata.ecwid.cacheReused,true);
+  const [banks]=second.signals;
+  assert.equal(banks.observedAt,first.signals[0].observedAt);
+  assert.equal(isDelawareEcwidProductionOnSiteSignal(banks),true);
+  const previous={...first,signals:Array.from({length:7},(_,i)=>({...banks,id:`old-${i}`,storeId:`old-${i}`,observedAt}))};
+  const {report}=guardStateReport({previous,candidate:second});
+  assert.equal(report.signals.filter(row=>isDelawareEcwidProductionOnSiteSignal(row)).length,1);
+  const health={degradedStateCodes:new Set(['DE']),degradedStateReasons:publicDropDegradedStateReasons([
+    {state:'DE',status:'degraded',reasons:['inventory_confirmation_overdue']},
+  ])};
+  const operational=report.signals.map(row=>canonicalizeSignal(row,bible));
+  const drops=buildDrops(operational,bibleLookup(bible.records),operational);
+  const drop=drops.find(row=>row.sourceRuntimeId==='de:ecwid-pickup');
+  assert.ok(drop);
+  assert.equal(isPublicDropFeedEligible(drop,health),true);
+  assert.equal(isPublicDropFeedEligible({...drop,sourceStale:true},health),false);
+  assert.equal(isPublicDropFeedEligible({...drop,eligibleForEmail:true},health),false);
 });
 
 test('Delaware first-publication verifier rejects preview, stale, and incomplete source reports',()=>{
