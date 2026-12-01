@@ -252,7 +252,7 @@
     "us-atlas": "^3.0.1",
     "zustand": "^5.0.12",
     "minimatch": "file:vendor/minimatch",
-    "minimatch-upstream": "npm:minimatch@11.0.3",
+    "minimatch-upstream": "npm:minimatch@11.0.5",
     "picomatch": "file:apps/mobile/vendor/picomatch-v4"
   },
   "devDependencies": {
@@ -285,7 +285,7 @@
     },
     "braces": "$braces",
     "minimatch": "$minimatch",
-    "glob@>=9.0.0": "14.0.3",
+    "glob@>=9.0.0": "14.0.6",
     "picomatch": "$picomatch",
     "micromatch": {
       "picomatch": "file:apps/mobile/vendor/picomatch-v2"

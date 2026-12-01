@@ -56,7 +56,7 @@
     "expo-status-bar": "~57.0.1",
     "expo-updates": "~57.0.24",
     "minimatch": "file:vendor/minimatch",
-    "minimatch-upstream": "npm:minimatch@11.0.3",
+    "minimatch-upstream": "npm:minimatch@11.0.5",
     "node-forge": "1.4.3",
     "patch-package": "8.0.1",
     "query-string": "9.5.1",
@@ -90,7 +90,7 @@
     "node-forge": "$node-forge",
     "braces": "$braces",
     "minimatch": "$minimatch",
-    "glob@>=9.0.0": "14.0.3",
+    "glob@>=9.0.0": "14.0.6",
     "picomatch": "$picomatch",
     "micromatch": {
       "picomatch": "file:vendor/picomatch-v2"
