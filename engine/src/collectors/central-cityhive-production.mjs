@@ -176,7 +176,9 @@ export async function collectCentralCityHiveProductionState(config,bible,options
     const result=await collectDelawareEcwidResearch(delawareEcwidResearchSource('DE'),bible,{...options.ecwidOptions,
       clocksFile:options.ecwidOptions?.clocksFile ?? path.resolve('out/cache/central-cityhive-production/DE-ecwid-attempt.json'),
       cacheFile:options.ecwidOptions?.cacheFile ?? path.resolve('out/cache/central-cityhive-production/DE-ecwid.json'),
-      allowPromotedProduction:true,env:options.env||process.env,signal:options.signal});
+      // The shared production state directory is reused across runs. Raw HTML
+      // captures are written by the isolated research workflow only.
+      reportDirectory:null,allowPromotedProduction:true,env:options.env||process.env,signal:options.signal});
     ecwid=result;
   }catch(error){ecwidError=error;}}
   const finishedAt=new Date().toISOString();
@@ -211,7 +213,7 @@ export async function collectCentralCityHiveProductionState(config,bible,options
       lastGoodAt:ecwidComplete?ecwid.metadata.sourceObservedAt:null,attemptCount:Number((ecwid?.metadata?.requests?.length||0)>0),
       recordCount:extraRows.length,
     }]:[])],sourceCircuitState:run.circuitState,
-    roadblocks:[...(source.ok?[]:[{state,source:label,sourceRuntimeId:id,url:source.sourceUrl,status:source.error?.status||source.status,error:source.error?.message||'CityHive observation failed'}]),...(ecwidError?[{state,source:'Banks Wines & Spirits Millville first-party pickup',sourceRuntimeId:'de:ecwid-pickup',status:ecwidError.status||0,error:ecwidError.message}]:[])],
+    roadblocks:[...(source.ok?[]:[{state,source:label,sourceRuntimeId:id,url:source.sourceUrl,status:source.error?.status||source.status,error:source.error?.message||'CityHive observation failed'}]),...(ecwid?.roadblocks||[]),...(ecwidError?[{state,source:'Banks Wines & Spirits Millville first-party pickup',sourceRuntimeId:'de:ecwid-pickup',status:ecwidError.status||0,error:ecwidError.message}]:[])],
     metadata:{cityhive:value?.metadata||null,ecwid:state==='DE'?ecwid?.metadata||{complete:false,error:ecwidError?.message||'not_due_or_unavailable'}:null,
       requestCount:(value?.accounting?.requestCount??requests)+(state==='DE'?(ecwid?.metadata?.requests?.length||0):0),allDeliveryDisabled:true}};
 }

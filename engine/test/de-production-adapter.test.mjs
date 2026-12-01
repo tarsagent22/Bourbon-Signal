@@ -14,8 +14,10 @@ import {librarySourceSearchTerms} from '../src/library-search-runtime.mjs';
 import {guardStateReport} from '../src/state-report-guard.mjs';
 import {canonicalizeSignal} from '../src/operational-report.mjs';
 import {bibleLookup,buildDrops} from '../src/export-site-contract.mjs';
+import {buildLocationBible} from '../src/location-bible.mjs';
 import {isPublicDropFeedEligible,publicDropDegradedStateReasons} from '../../src/lib/public-drop-evidence.ts';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdir,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
+import deManifest from '../data/state-integration/DE.json' with {type:'json'};
 import path from 'node:path';
 import {tmpdir} from 'node:os';
 
@@ -78,8 +80,12 @@ test('Delaware publishes a fresh Banks row through a durable CityHive hold',asyn
   const scratch=await mkdtemp(path.join(tmpdir(),'de-independent-pickup-'));
   t.after(()=>rm(scratch,{recursive:true,force:true}));
   const config=ALL_STATE_SOURCES.find(row=>row.id==='DE');
+  const retainedCapture=path.join(scratch,'source-captures','premise.html');
+  await mkdir(path.dirname(retainedCapture),{recursive:true});
+  await writeFile(retainedCapture,'earlier isolated capture');
   const calls=[];
   const options={
+    env:{BOURBON_SIGNAL_STATE_OUT_FILE:path.join(scratch,'DE.json')},
     cityHiveSourceOptions:{incidentDir:scratch,cacheDir:scratch,fetchText:async url=>{
       calls.push(url);
       return {url,status:429,ok:false,text:'',retryAfterSeconds:90000};
@@ -94,6 +100,8 @@ test('Delaware publishes a fresh Banks row through a durable CityHive hold',asyn
   assert.equal(calls.length,3);
   assert.deepEqual(calls.slice(1),[sourceData.source.homeUrl,sourceData.product.url]);
   assert.equal(first.status,'partial_useful');
+  assert.equal(await readFile(retainedCapture,'utf8'),'earlier isolated capture');
+  assert.ok(first.metadata.ecwid.requests.every(receipt=>receipt.ok&&!Object.hasOwn(receipt,'artifactPath')));
   assert.equal(first.sourceResults.find(source=>source.sourceId==='de:ecwid-pickup').status,'success');
   assert.equal(second.metadata.ecwid.cacheReused,true);
   const [banks]=second.signals;
@@ -112,6 +120,15 @@ test('Delaware publishes a fresh Banks row through a durable CityHive hold',asyn
   assert.equal(isPublicDropFeedEligible(drop,health),true);
   assert.equal(isPublicDropFeedEligible({...drop,sourceStale:true},health),false);
   assert.equal(isPublicDropFeedEligible({...drop,eligibleForEmail:true},health),false);
+
+  const storesFor=signals=>buildLocationBible(signals).filter(location=>location.state==='DE'&&location.type==='store');
+  const directory=storesFor([]);
+  assert.deepEqual(directory.map(({id,address})=>({storeId:id,address})).sort((a,b)=>a.storeId.localeCompare(b.storeId)),
+    [...deManifest.storeIdentity.stores].sort((a,b)=>a.storeId.localeCompare(b.storeId)));
+  assert.ok(directory.every(location=>location.signalCount===0&&!location.sourceAvailabilityVerified));
+  const partialDirectory=storesFor([canonicalizeSignal(banks,bible)]);
+  assert.equal(partialDirectory.length,deManifest.storeIdentity.expectedKnownStores);
+  assert.deepEqual(partialDirectory.filter(location=>location.hasSignals).map(location=>location.id),[banks.storeId]);
 });
 
 test('Delaware first-publication verifier rejects preview, stale, and incomplete source reports',()=>{
