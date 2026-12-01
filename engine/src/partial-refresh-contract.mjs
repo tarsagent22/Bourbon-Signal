@@ -406,7 +406,9 @@ export function mergePartialRefreshDrops({ previousDrops = [], currentDrops = []
   ].map(dropIdentity));
   const partialRows = previousRows
     .filter((drop) => partialPreserved.has(stateOf(drop)) && isSafePartialRetainedRow(drop))
-    .map((drop) => retainedDrop(drop, 'partial_evidence_fallback'));
+    // Skipped states already publish a checked mix of current and stale rows.
+    // Only a new incomplete attempt can make a missing previous row stale.
+    .map((drop) => attempted.has(stateOf(drop)) ? retainedDrop(drop, 'partial_evidence_fallback') : drop);
   const merged = [
     ...currentRows.filter((drop) => attempted.has(stateOf(drop))),
     ...partialRows,
