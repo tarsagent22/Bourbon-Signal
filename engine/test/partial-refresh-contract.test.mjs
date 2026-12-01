@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { detectDropCollapseFallbacks, enforceCustomerDropByteBudget, mergeHistoricalBoardShipmentDrops, mergeHistoricalTimelineDrops, mergePartialRefreshDrops, mergePartialRefreshLocations, selectFreshRunDrops } from '../src/partial-refresh-contract.mjs';
+import { detectDropCollapseFallbacks, enforceCustomerDropByteBudget, isCurrentCustomerDropEvidence, mergeHistoricalBoardShipmentDrops, mergeHistoricalTimelineDrops, mergePartialRefreshDrops, mergePartialRefreshLocations, selectFreshRunDrops } from '../src/partial-refresh-contract.mjs';
 
 test('drop collapse detection marks attempted states for safe publication fallback', () => {
   const previous = { states: [{ state: 'IN', input: { dropCount: 72 } }, { state: 'TN', input: { dropCount: 35 } }] };
@@ -177,6 +177,27 @@ test('partial evidence fallback publishes fresh rows and retains only missing pr
   assert.equal(merged[2].canAlertAsInventory, false);
   assert.equal(merged[2].canAlertAsWatch, false);
   assert.equal(merged[2].staleReason, 'partial_evidence_fallback');
+});
+
+test('a skipped partial state keeps its published source clocks and existing stale flags', () => {
+  const observedAt = '2026-12-01T12:48:02.235Z';
+  const now = Date.parse('2026-12-01T13:23:39.030Z');
+  const banks = { id: 'banks-new', state: 'DE', type: 'retailer_store_inventory_result',
+    availabilityStatus: 'in_stock', observedAt, lastConfirmedAt: observedAt, sourceStale: false,
+    canAlertAsInventory: false, canAlertAsWatch: false, sourceAvailabilityVerified: true };
+  const kreston = { id: 'kreston-old', state: 'DE', type: 'cityhive_store_inventory_result',
+    observedAt, sourceStale: true, availabilityStatus: 'stale', canAlertAsInventory: false };
+  const unstable = { ...banks, id: 'rejected-identity' };
+  const wi = { ...banks, id: 'wi-current', state: 'WI' };
+  const merged = mergePartialRefreshDrops({
+    previousDrops: [banks, kreston, unstable], currentDrops: [wi], partialRefresh: true,
+    attemptedStateIds: ['WI'], partialFallbackStateIds: ['DE'], now,
+    isSafePartialRetainedRow: row => row.id !== unstable.id,
+  });
+  assert.deepEqual(merged, [wi, banks, kreston]);
+  assert.equal(isCurrentCustomerDropEvidence(merged[1], now), true);
+  assert.equal(isCurrentCustomerDropEvidence(merged[1], Date.parse(observedAt) + 2 * 60 * 60_000 + 1), false);
+  assert.equal(isCurrentCustomerDropEvidence(merged[2], now), false);
 });
 
 test('a fallback state with no prior customer rows may bootstrap only explicitly stale non-alerting context', () => {
