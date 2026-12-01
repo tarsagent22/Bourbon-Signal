@@ -252,7 +252,7 @@
     "us-atlas": "^3.0.1",
     "zustand": "^5.0.12",
     "minimatch": "file:vendor/minimatch",
-    "minimatch-upstream": "npm:minimatch@11.0.5",
+    "minimatch-upstream": "npm:minimatch@11.0.9",
     "picomatch": "file:apps/mobile/vendor/picomatch-v4"
   },
   "devDependencies": {
@@ -274,7 +274,7 @@
     "typescript": "^5"
   },
   "overrides": {
-    "ws": "8.21.0",
+    "ws": "8.23.1",
     "@humanfs/node": "0.16.8",
     "fast-uri": "3.1.9",
     "zod": "4.6.6",

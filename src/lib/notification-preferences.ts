@@ -24,6 +24,7 @@ export interface NotificationPreferences {
   };
   push: {
     enabled: boolean;
+    instantFollowedBottles?: boolean;
   };
   email: {
     enabled: boolean;
@@ -155,6 +156,7 @@ export function normalizeNotificationPreferences(input: unknown): NotificationPr
     },
     push: {
       enabled: typeof push.enabled === "boolean" ? push.enabled : DEFAULT_NOTIFICATION_PREFERENCES.push.enabled,
+      ...(typeof push.instantFollowedBottles === "boolean" ? { instantFollowedBottles: push.instantFollowedBottles } : {}),
     },
     email: {
       // Keep compatibility fields for old clients and historical delivery records.

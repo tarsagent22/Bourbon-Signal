@@ -19,6 +19,15 @@ export function normalizeAlertDeliveryTimeZone(value: unknown) {
   }
 }
 
+export function memberAlertLocalDay(timestamp: string, timeZoneInput: unknown) {
+  const timeZone = normalizeAlertDeliveryTimeZone(timeZoneInput);
+  if (!timeZone || !Number.isFinite(Date.parse(timestamp))) return "";
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone, year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(new Date(timestamp));
+  return ["year", "month", "day"].map(type => parts.find(part => part.type === type)?.value).join("-");
+}
+
 function localHourAt(timestamp: string | Date, timeZone: string) {
   const date = timestamp instanceof Date ? timestamp : new Date(timestamp);
   if (!Number.isFinite(date.getTime())) return null;

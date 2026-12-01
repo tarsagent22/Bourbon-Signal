@@ -18,14 +18,15 @@ test("alert-inbox navigation always restores Matches even after Watchlist", () =
 
   assert.match(radar, /useLocalSearchParams/);
   assert.match(radar, /section: requestedSection, alert: requestedAlert, request/);
-  assert.match(radar, /if \(requestedSection === "matches" && request\) \{ setView\("matches"\); void load\(true\)/);
+  assert.match(radar, /if \(requestedSection === "matches" && request\) \{\s*setView\("matches"\);\s*setOpenedNotificationAlert\(null\);\s*setActionError\(""\);\s*void load\(true\)/);
   assert.match(radar, /\[load, requestedSection, request\]/);
 });
 
-test("Watchlist only shows bottle management for specific-bottle alerts", () => {
+test("Watchlist shows bottle management for specific alerts or instant followed-bottle pushes", () => {
   const radar = readScreen("radar");
 
-  assert.match(radar, /preferences\.alertMode === "specific_bottles" \? <BottleWatchlist/);
+  assert.match(radar, /preferences\.alertMode === "specific_bottles" \|\| groupedPush && preferences\.notificationPreferences\.push\.instantFollowedBottles \? <BottleWatchlist/);
+  assert.match(radar, /preserveMode \|\| preferences\.alertMode === "anything_notable"/);
   assert.doesNotMatch(radar, /preferences\.alertMode === "anything_notable" \? <BottleWatchlist/);
 });
 

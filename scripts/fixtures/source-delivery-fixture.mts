@@ -10,7 +10,8 @@ import * as safetyModule from '../../src/lib/community-safety.ts';
 const { CommunitySafetyRepository } = ((safetyModule as { default?: unknown }).default || safetyModule) as typeof import('../../src/lib/community-safety.ts');
 const { ensureAlertDeliveryIdentityV2 } = ((migrationModule as { default?: unknown }).default || migrationModule) as typeof import('../../src/lib/alert-queue/clerk-migration.ts');
 const source = readFileSync(new URL('../../src/lib/alert-delivery.ts',import.meta.url),'utf8');
-const code = ts.transpile(source.slice(source.indexOf('export async function deliverPreferenceAlerts(')).replace('export async','async'),{target:ts.ScriptTarget.ES2022});
+const groupedPolicy = source.slice(source.indexOf('function hasBroadRadarWatch'), source.indexOf('function candidateMatchesEmailMode'));
+const code = ts.transpile(groupedPolicy + source.slice(source.indexOf('export async function deliverPreferenceAlerts(')).replace('export async','async'),{target:ts.ScriptTarget.ES2022});
 // Executes the actual delivery function with synthetic external services. Lane
 // authority and tracing are supplied by the caller's real SQL repository.
 export function deliveryFixture(candidates: any[], lane: any, overrides: any = {}, channel = 'email') {
@@ -21,6 +22,7 @@ export function deliveryFixture(candidates: any[], lane: any, overrides: any = {
   const queue={recoverStaleClaims:async()=>0,acquireLease:async()=>true,releaseLease:async()=>{},registerSnapshot:async()=>{},readRecipientCursor:async()=>0,writeRecipientCursor:async()=>{},baseline:async(input:any)=>{events.push('baseline:'+input.channel+':'+input.stableMatchKey);},markBatchDelivered:async()=>{},markFailed:async()=>{},markBatchFailed:async()=>{}};
   const send=async(kind: string)=>{sends.push(kind);events.push('send:'+kind);return {data:{id:'synthetic-accepted'},sid:'synthetic-sid',status:'queued',accepted:1,rejected:0,tickets:[],invalidTokens:[]};};
   const context: any={
+    RADAR_GROUPED_PUSH_MIN_WATCHED_AREAS:3,
     process:{env:{}},Date,Set,Map,Math,Number,String,createHash,render,CommunitySafetyRepository,
     pollRuntimeSourceLanes:async()=>{},mergeRuntimeSourceCandidates:async(c:any)=>c,persistRuntimeSourceDemand:async()=>{},
     traceRuntimeSourceCandidates:async(_c:any,stage:string,ch:string)=>{events.push('trace:'+stage+':'+ch);},runtimeSourceCandidatesStillValid:async()=>true,invokeSourceProvider:lane.invokeSourceProvider,

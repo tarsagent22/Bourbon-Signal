@@ -98,4 +98,8 @@ create table if not exists alert_recipient_cursor (
   updated_at timestamptz not null
 );
 
+create index if not exists alert_candidates_grouped_member_inbox
+  on alert_candidates (user_id,provider_message_id,id)
+  where channel='onSite' and status='delivered' and payload->'memberAlert' @> '{"groupedInbox":true}'::jsonb;
+
 commit;

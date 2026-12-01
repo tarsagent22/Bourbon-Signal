@@ -12,6 +12,16 @@ test("Radar notification taps always open the explicit Matches view", () => {
   assert.equal(radarRouteForNotificationData({ screen: "account", alertId: "alert_123" }), null);
 });
 
+test("a grouped notification opens the Matches list without opening its compatibility alert", () => {
+  const queue = createPendingPushNavigation();
+  queue.receive("os-summary", { screen: "radar", alertId: "summary_anchor", summary: true });
+  assert.equal(queue.take(false, true), null);
+  assert.deepEqual(queue.take(true, true), {
+    pathname: "/(app)/(tabs)/radar",
+    params: { section: "matches", request: "os-summary" },
+  });
+});
+
 test("notification queue preserves the user-bound alert lookup token while deduping OS responses", () => {
   const queue = createPendingPushNavigation();
   queue.receive("os-1", { screen: "radar", alertId: "alert_123" });

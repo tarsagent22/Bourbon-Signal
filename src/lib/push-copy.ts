@@ -11,6 +11,7 @@ export interface PushReportDetails {
   quantityEstimate?: string;
   price?: number | null;
   allBottlesAllocated?: boolean;
+  summary?: { releaseCount: number; areaCount: number };
 }
 
 export function pushDisplayText(input: unknown, limit: number) {
@@ -55,6 +56,16 @@ function quantityText(details: PushReportDetails) {
 }
 
 export function buildPushPreview(alertId: string, inputNames: unknown, details: PushReportDetails = {}) {
+  const grouped = details.summary;
+  if (grouped && Number.isSafeInteger(grouped.releaseCount) && grouped.releaseCount > 0
+    && Number.isSafeInteger(grouped.areaCount) && grouped.areaCount > 0) {
+    const releases = grouped.releaseCount === 1 ? "bottle release" : "bottle releases";
+    const areas = grouped.areaCount === 1 ? "watched area" : "watched areas";
+    return {
+      title: `${grouped.releaseCount} ${releases} detected in ${grouped.areaCount} ${areas}`,
+      body: "Open Radar to see what’s near you.",
+    };
+  }
   const names = notificationBottleNames(inputNames);
   if (!names.length) return { title: "Bourbon Signal", body: "Open Radar to check your latest reports." };
   const store = pushDisplayText(details.storeLabel, 85);

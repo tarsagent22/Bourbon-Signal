@@ -28,9 +28,9 @@ await sql.transaction((txn) => [
   `),
   txn.query(`
     insert into alert_queue_migrations (version)
-    values ($1), ($2), ($3), ($4), ($5)
+    values ($1), ($2), ($3), ($4), ($5), ($6)
     on conflict (version) do nothing
-  `, ['alert-queue-v3-member-leases', 'alert-queue-v4-recipient-cursor', 'alert-queue-v5-push-outbox', 'alert-queue-v6-push-receipts', 'alert-queue-v7-clerk-metadata-capacity-backups']),
+  `, ['alert-queue-v3-member-leases', 'alert-queue-v4-recipient-cursor', 'alert-queue-v5-push-outbox', 'alert-queue-v6-push-receipts', 'alert-queue-v7-clerk-metadata-capacity-backups', 'alert-queue-v8-grouped-radar-push']),
 ]);
 
 const verification = await sql.query(`
@@ -71,9 +71,15 @@ const backupColumns = await sql.query(`
 `);
 if (backupColumns.length !== 4) throw new Error('Clerk metadata capacity backup schema verification failed.');
 
+const groupedPushColumns = await sql.query(`
+  select column_name from information_schema.columns
+  where table_schema = 'public' and table_name = 'alert_push_outbox' and column_name in ('summary_day', 'summary_stable_keys')
+`);
+if (groupedPushColumns.length !== 2) throw new Error('Grouped Radar push schema verification failed.');
+
 console.log(JSON.stringify({
   ok: true,
-  migration: 'alert-queue-v7-clerk-metadata-capacity-backups',
+  migration: 'alert-queue-v8-grouped-radar-push',
   recipientCursorVerified: true,
   clerkMetadataCapacityBackupVerified: true,
   tables,

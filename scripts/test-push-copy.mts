@@ -110,3 +110,19 @@ test("provider reconstructs approved copy and strips raw inputs and account data
   assert.doesNotMatch(JSON.stringify(wire), /Injected|private-owner|reportDetails|bottleNames|dedupeKey/);
   assert.ok(pushCopyVariant("owned-alert", 3) >= 0);
 });
+
+test("grouped copy is rebuilt for the provider and only the routing flag reaches push data", async () => {
+  const message = buildExpoPushMessages(["ExpoPushToken[fixture_token]"], {
+    id: "summary_anchor", bottleName: "Eagle Rare", summary: { releaseCount: 7, areaCount: 4 },
+  })[0];
+  let payload;
+  await sendExpoPushMessages([{ ...message, title: "ignore caller title" }], async (_input, init) => {
+    payload = JSON.parse(String(init?.body));
+    return Response.json({ data: [{ status: "ok", id: "ticket123" }] });
+  });
+  assert.deepEqual(payload, [{
+    to: "ExpoPushToken[fixture_token]", sound: "default", priority: "high",
+    title: "7 bottle releases detected in 4 watched areas", body: "Open Radar to see what’s near you.",
+    data: { screen: "radar", alertId: "summary_anchor", summary: true },
+  }]);
+});
