@@ -3,6 +3,7 @@ import { STATE_SOURCES } from './state-sources.mjs';
 import { registeredDemandMetroLocations } from './demand-metro-registry.mjs';
 import { MINNESOTA_CITYHIVE_PRODUCTION_SOURCES } from './minnesota-cityhive-production-config.mjs';
 import { CENTRAL_CITYHIVE_PRODUCTION_SOURCES } from './collectors/central-cityhive-premises.mjs';
+import delawareEcwid from '../data/de-ecwid-research-source.json' with { type: 'json' };
 import { WYOMING_GROCERY_LABEL, WYOMING_GROCERY_STORES } from './wyoming-grocery-policy.mjs';
 
 const NC_COUNTIES = [
@@ -92,8 +93,17 @@ export function buildLocationBible(signals = [], officialLocations = []) {
     if (activeStateIds.has(location.state)) locations.push(makeLocation(location));
   }
 
-  const registeredPickupStores = [...MINNESOTA_CITYHIVE_PRODUCTION_SOURCES,
-    ...CENTRAL_CITYHIVE_PRODUCTION_SOURCES.filter(source => ['AR', 'MO', 'MD'].includes(source.state))];
+  const banks = delawareEcwid.source;
+  const registeredPickupStores = [
+    ...MINNESOTA_CITYHIVE_PRODUCTION_SOURCES,
+    ...CENTRAL_CITYHIVE_PRODUCTION_SOURCES.filter(source => ['AR', 'DE', 'MO', 'MD'].includes(source.state)),
+    {
+      ...banks.premise,
+      storeId: 'ecwid:de:' + banks.merchantId,
+      categoryUrl: banks.homeUrl,
+      sourceLabel: 'Banks Wines & Spirits Millville first-party pickup',
+    },
+  ];
   for (const source of registeredPickupStores) {
     if (activeStateIds.has(source.state)) {
       locations.push(makeLocation({
