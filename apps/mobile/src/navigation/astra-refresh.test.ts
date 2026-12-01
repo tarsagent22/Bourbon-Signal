@@ -22,5 +22,5 @@ test('M07: mounted Radar, Account and Feed wire focus/resume fresh revalidation'
     assert.match(source, /useScreenRevalidation\(/);
   }
   const radar = fs.readFileSync('app/(app)/(tabs)/radar.tsx','utf8');
-  assert.match(radar, /request[^\n]*load\(true\)|load\(true\)[^\n]*request/);
+  assert.match(radar, /if \(requestedSection === "matches" && request\) \{[^}]*void load\(true\)/);
 });
