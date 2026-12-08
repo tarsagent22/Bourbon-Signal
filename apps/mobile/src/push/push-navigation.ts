@@ -34,15 +34,28 @@ export function signalRouteForRequestedAlert(
   };
 }
 
+type CoverageNotificationRoute = {
+  pathname: "/(app)/account/coverage";
+  params: { updates: "1"; request?: string };
+};
+
+function notificationRoute(input: unknown): RadarNotificationRoute | CoverageNotificationRoute | null {
+  if (input && typeof input === "object" && "screen" in input && input.screen === "coverage") {
+    return { pathname: "/(app)/account/coverage", params: { updates: "1" } };
+  }
+  return radarRouteForNotificationData(input);
+}
+
 // Latest tap wins while locked; OS request IDs distinguish repeated alerts.
 export function createPendingPushNavigation() {
-  let pending: { id: string; route: NonNullable<ReturnType<typeof radarRouteForNotificationData>> } | null = null;
+  let pending: { id: string; route: NonNullable<ReturnType<typeof notificationRoute>> } | null = null;
   const consumed = new Set<string>();
   return {
     receive(id: string, data: unknown) {
-      const route = radarRouteForNotificationData(data);
+      const route = notificationRoute(data);
       if (route && /^[a-zA-Z0-9_:-]{1,200}$/.test(id) && !consumed.has(id)) {
-        pending = { id, route: { ...route, params: { ...route.params, request: id } } };
+        route.params.request = id;
+        pending = { id, route };
       }
     },
     take(signedIn: boolean, navigationReady: boolean) {

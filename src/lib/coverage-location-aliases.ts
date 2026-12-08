@@ -27,6 +27,7 @@ export interface CoverageRequestStoreAlias {
   sourceStoreId: string;
   canonicalCity: string;
   displayArea: string;
+  legacyCanonicalTargetKeys?: string[];
 }
 
 const BALLSTON_STORE_49 = {
@@ -35,6 +36,22 @@ const BALLSTON_STORE_49 = {
   canonicalCity: "Arlington",
   displayArea: "Ballston",
 } as const;
+
+const NAVARRE_ABC_203 = {
+  storeId: "abc-fine-wine-spirits:203",
+  sourceStoreId: "203",
+  canonicalCity: "Navarre",
+  displayArea: "Navarre",
+} as const;
+
+const NAVARRE_ABC_203_LEGACY_KEYS = [
+  "store:FL:manual:navarre:abc-liqours",
+  "store:FL:manual:navarre:abc-liquors",
+  "store:FL:manual:navarre:abc-fine-wine-spirits",
+  "store:FL:manual:navarre:abc-fine-wine-and-spirits",
+  "store:FL:manual:navarre:abc-203",
+  "store:FL:manual:navarre:abc-203-navarre",
+];
 
 function clean(value: unknown) {
   return typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
@@ -80,7 +97,9 @@ const STORE_49_FULL_ADDRESS = /^881 (?:n|north) quincy (?:st|street) arlington (
 export function inspectCoverageRequestStoreAliasPayload(
   input: CoverageRequestStoreAliasPayload,
 ): CoverageRequestStoreAliasInspection {
-  if (clean(input.stateCode).toUpperCase() !== "VA" || input.targetType !== "store") {
+  const state = clean(input.stateCode).toUpperCase();
+  if (input.targetType === "store" && state === "FL") return inspectNavarreAbcAlias(input);
+  if (state !== "VA" || input.targetType !== "store") {
     return { status: "unmatched" };
   }
 
@@ -114,6 +133,26 @@ export function inspectCoverageRequestStoreAliasPayload(
   if (!storeIdMatches && !areaMatches && !fullAddressMatches) return { status: "conflict" };
 
   return { status: "matched", alias: { ...BALLSTON_STORE_49 } };
+}
+
+function inspectNavarreAbcAlias(input: CoverageRequestStoreAliasPayload): CoverageRequestStoreAliasInspection {
+  const city = consistentPayloadField(input.manualCity, input.areaLabel);
+  const name = consistentPayloadField(input.manualStoreName, input.storeName);
+  const address = consistentPayloadField(input.manualAddress, input.storeAddress, input.address);
+  const storeId = clean(input.storeId);
+  const navarre = token(city.value) === "navarre";
+  const namedAbc = /^(?:abc (?:liquors|liqours|fine wine and spirits)|abc 203(?: navarre)?)$/.test(token(name.value));
+  const exactStreet = /^8315 mikajack (?:avenue|ave)(?: navarre (?:fl|florida)(?: 32566)?)?$/.test(token(address.value));
+  const exactId = storeId === NAVARRE_ABC_203.storeId;
+  if (!exactId && !(navarre && namedAbc)) return { status: "unmatched" };
+  if (!city.valid || !name.valid || !address.valid || (city.value && !navarre)
+    || (storeId && !exactId) || (name.value && !namedAbc) || (address.value && !exactStreet)) {
+    return { status: "conflict" };
+  }
+  return {
+    status: "matched",
+    alias: { ...NAVARRE_ABC_203, legacyCanonicalTargetKeys: NAVARRE_ABC_203_LEGACY_KEYS },
+  };
 }
 
 export function resolveCoverageRequestStoreAlias(

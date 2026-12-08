@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useAuth } from '@clerk/expo';
 import { useLocalSearchParams } from 'expo-router';
 import { Modal, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { useMobileApi } from '../../../src/hooks/useMobileApi';
@@ -10,10 +11,12 @@ import { COVERAGE_STATES } from '../../../../../shared/coverage-states';
 import { coverageContext } from '../../../src/continuity/bottle-handoff';
 import type { MobileCoverageState } from '../../../src/api/types';
 import { CoverageMap } from '../../../src/coverage/CoverageMap';
+import { coverageUpdateTime, readCoverageUpdatesSeenAt, markCoverageUpdatesRead } from '../../../src/coverage/coverage-update-read';
 
 export default function CoverageRequestsScreen() {
   const api = useMobileApi();
-  const params = useLocalSearchParams<{ state?: string; area?: string; store?: string; address?: string; kind?: string }>();
+  const { userId } = useAuth();
+  const params = useLocalSearchParams<{ state?: string; area?: string; store?: string; address?: string; kind?: string; updates?: string }>();
   const initial = coverageContext(params);
   const [state, setState] = useState(initial.state);
   const [picker, setPicker] = useState<'map' | 'request' | null>(null);
@@ -26,20 +29,22 @@ export default function CoverageRequestsScreen() {
   const [store, setStore] = useState(initial.store);
   const [address, setAddress] = useState(initial.address);
   const [requests, setRequests] = useState<CoverageRequestItem[]>([]);
+  const [seenAt, setSeenAt] = useState(0);
   const [error, setError] = useState(''); const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false); const [loading, setLoading] = useState(true);
   const touched = useRef(Boolean(initial.state)); const sequence = useRef(0); const mutation = useRef(false);
   const load = useCallback(async () => {
     const request = ++sequence.current;
     try {
-      const [saved, member] = await Promise.allSettled([api.getCoverageRequests(), api.getMemberProfile()]);
+      const [saved, member, seen] = await Promise.allSettled([api.getCoverageRequests(), api.getMemberProfile(), readCoverageUpdatesSeenAt(userId)]);
       if (request !== sequence.current) return;
+      if (seen.status === 'fulfilled') setSeenAt(current => Math.max(current, seen.value));
       if (saved.status === 'fulfilled') { setRequests(saved.value.requests); setError(''); }
       else setError('Your requests could not be loaded. Try again.');
       if (!touched.current && member.status === 'fulfilled' && member.value.profile.homeState) setState(member.value.profile.homeState);
     } catch { if (request === sequence.current) setError('Your requests could not be loaded. Try again.'); }
     finally { if (request === sequence.current) setLoading(false); }
-  }, [api]);
+  }, [api, userId]);
   const coverageSequence = useRef(0);
   const loadCoverage = useCallback(async () => {
     const request = ++coverageSequence.current;
@@ -67,12 +72,25 @@ export default function CoverageRequestsScreen() {
     } catch (caught) { setError(caught instanceof Error ? caught.message : 'Request could not be saved.'); }
     finally { mutation.current = false; setBusy(false); }
   }
+  const unread = requests.filter(row => coverageUpdateTime(row) > seenAt);
   const relevant = requests.filter(row => row.stateCode === state);
   const others = requests.filter(row => row.stateCode !== state);
   const selectedCoverage = coverage.find(row => row.code === (mapState || state));
   const coverageName = COVERAGE_STATES.find(row => row.code === selectedCoverage?.code)?.name;
   return <ScrollView style={s.screen} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
     <Text accessibilityRole="header" style={s.title}>Coverage</Text>
+    {unread.length > 0 ? <View style={s.card}>
+      <Text accessibilityRole="header" style={s.heading}>New coverage updates</Text>
+      {unread.map(request => <View key={request.id}>
+        <Text style={s.label}>{request.storeName || request.areaLabel}, {request.stateCode}</Text>
+        <Text style={s.copy}>{request.memberUpdate}</Text>
+      </View>)}
+      <Action label="Mark as read" onPress={() => {
+        const latest = Math.max(...unread.map(coverageUpdateTime));
+        void markCoverageUpdatesRead(userId, latest).then(() => setSeenAt(latest))
+          .catch(() => setError('Could not mark updates as read. Please try again.'));
+      }} />
+    </View> : params.updates === '1' && loading ? <LoadingState label="Loading coverage updates…" /> : null}
     <View style={s.card}>
       <Text accessibilityRole="header" style={s.heading}>Coverage map</Text>
       {coverageError ? <ErrorState message="Coverage could not be loaded." onRetry={() => void loadCoverage()} /> : coverage.length === 0 ? <LoadingState label="Loading coverage…" /> : <>

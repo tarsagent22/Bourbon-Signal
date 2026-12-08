@@ -14,7 +14,7 @@ async function main() {
  assert.deepEqual(['a.js','a.ts'].filter(mm.filter('*.js')), ['a.js']);
  assert.equal(new mm.Minimatch('*.js').match('a.js'), true);
  assert.equal(mm.defaults({nocase:true})('A.JS','*.js'), true);
- assert.equal(loader('minimatch-upstream/package.json').version, '11.0.9');
+ assert.equal(loader('minimatch-upstream/package.json').version, '11.0.10');
  const esm = await import(require('node:url').pathToFileURL(loader.resolve('minimatch')).href.replace('index.cjs','index.mjs'));
  assert.equal(new esm.Minimatch('*.js').match('a.js'), true);
  assert.equal(esm.minimatch('a.js','*.js'), true);
@@ -46,7 +46,7 @@ async function main() {
  // Exercise the high-optimization parser in an isolated process with a hard deadline.
  execFileSync(process.execPath,['-e',`const assert=require('node:assert/strict');const mm=require('minimatch');const p=Array(32).fill('**/../x').join('/'); try { const x=new mm.Minimatch(p,{optimizationLevel:2});assert.ok(x.set.length<=100000); } catch(e) { assert.match(e.message,/brace|expand|limit|complex|pattern|maximum/i); }`],{cwd:project,timeout:5000,stdio:'inherit'});
  const response = await fetch('https://registry.npmjs.org/-/npm/v1/security/advisories/bulk', {
-  method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({minimatch:['11.0.9'],glob:['14.0.6']}),signal:AbortSignal.timeout(30000)
+  method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({minimatch:['11.0.10'],glob:['14.0.6']}),signal:AbortSignal.timeout(30000)
  });
  assert.equal(response.ok,true);assert.deepEqual(await response.json(),{});
  console.log('Patched glob/minimatch legacy and modern consumers, abort, lint, bounded parser, and advisory checks passed.');

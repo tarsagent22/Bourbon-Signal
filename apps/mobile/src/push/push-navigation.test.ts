@@ -50,9 +50,22 @@ test("failed navigation retains a tap and only successful navigation consumes it
   assert.deepEqual(queue.take(true, true), route);
   queue.receive("os-2", { screen: "radar", alertId: "alert_456" });
   assert.equal(queue.acknowledge("os-1"), false, "a newer tap must survive an older acknowledgement");
-  assert.equal(queue.take(true, true)?.params.alert, "alert_456");
+  const latest = queue.take(true, true);
+  assert.equal(latest?.pathname, "/(app)/(tabs)/radar");
+  assert.equal(latest.params.alert, "alert_456");
   assert.equal(queue.acknowledge("os-2"), true);
   assert.equal(queue.take(true, true), null);
   queue.receive("os-2", { screen: "radar", alertId: "alert_456" });
   assert.equal(queue.take(true, true), null);
+});
+
+test("a coverage update opens the authenticated Coverage screen without a member identifier", () => {
+  const queue = createPendingPushNavigation();
+  queue.receive("os-coverage", { screen: "coverage", userId: "ignored" });
+  assert.equal(queue.take(false, true), null);
+  assert.deepEqual(queue.take(true, true), {
+    pathname: "/(app)/account/coverage",
+    params: { updates: "1", request: "os-coverage" },
+  });
+  assert.equal(queue.acknowledge("os-coverage"), true);
 });

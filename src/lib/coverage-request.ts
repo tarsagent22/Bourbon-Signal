@@ -19,6 +19,7 @@ export interface NormalizedCoverageRequestTarget {
   storeName: string | null;
   storeAddress: string | null;
   canonicalTargetKey: string;
+  legacyCanonicalTargetKeys?: string[];
   notificationEnabled: boolean;
   baselineCoverageFingerprint: string;
 }

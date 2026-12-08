@@ -177,17 +177,19 @@ export class CoverageRequestRepository {
       transaction.query(USER_LOCK_SQL, [userId]),
       transaction.query(AUTOMATION_LOCK_SQL),
       transaction.query(`
-        WITH recent_requests AS (
+        WITH previous_target AS (
+          SELECT canonical_target_key FROM coverage_requests
+          WHERE user_id = $2 AND (canonical_target_key = $10 OR canonical_target_key = ANY($14::text[]))
+          ORDER BY (canonical_target_key = $10) DESC, canonical_target_key
+          LIMIT 1
+        ), recent_requests AS (
           SELECT COUNT(*)::int AS request_count
           FROM coverage_requests
           WHERE user_id = $2
             AND requested_at >= $13::timestamptz - INTERVAL '24 hours'
         ), eligibility AS (
           SELECT (
-            EXISTS (
-              SELECT 1 FROM coverage_requests
-              WHERE user_id = $2 AND canonical_target_key = $10
-            )
+            EXISTS (SELECT 1 FROM previous_target)
             OR (SELECT request_count FROM recent_requests) < 8
           ) AS allowed
         ), upserted AS (
@@ -198,7 +200,7 @@ export class CoverageRequestRepository {
           )
           SELECT
             $1, $2, $3, $4, $5, $6,
-            $7, $8, $9, $10,
+            $7, $8, $9, COALESCE((SELECT canonical_target_key FROM previous_target), $10),
             $11, $12, $13::timestamptz, $13::timestamptz
           FROM eligibility
           WHERE allowed
@@ -285,6 +287,7 @@ export class CoverageRequestRepository {
         target.notificationEnabled,
         target.baselineCoverageFingerprint,
         updatedAt,
+        target.legacyCanonicalTargetKeys ?? [],
       ]),
     ], { isolationLevel: "ReadCommitted" });
     const rows = result as Array<{ outcome?: unknown; request?: CoverageRequestRow | null } & CoverageRequestRow>;
@@ -629,7 +632,7 @@ export class CoverageRequestRepository {
     status: CoverageRequestStatus,
     changedBy: string,
     now = new Date().toISOString(),
-    review?: { actorId: string; internalNote: string; memberUpdate: string; priority: "normal" | "high" },
+    review?: { actorId: string; internalNote: string; memberUpdate: string; priority: "normal" | "high"; applyToMatchingRequests?: boolean },
   ): Promise<{
     requestId: string;
     previousStatus: CoverageRequestStatus;
@@ -637,9 +640,11 @@ export class CoverageRequestRepository {
     changed: boolean;
     jobsStopped: number;
     jobsQueued: number;
+    memberUpdateRecipients?: Array<{ requestId: string; userId: string }>;
+    matchingRequestsUpdated?: number;
   } | null> {
     if (!requestId || requestId.length > 200 || !REQUEST_STATUSES.has(status) || !changedBy || changedBy.length > 320) return null;
-    const rows = await this.database.query(`
+    const query = (executor: CoverageRequestQueryExecutor) => executor.query(`
       WITH automation_lock AS (
         SELECT pg_advisory_xact_lock(hashtextextended('coverage-request-automation', 0))
       ), notification_lock AS (
@@ -649,6 +654,7 @@ export class CoverageRequestRepository {
         SELECT
           request.id,
           request.status AS previous_status,
+          request.user_id,
           request.target_type,
           request.state_code,
           request.area_key,
@@ -658,6 +664,16 @@ export class CoverageRequestRepository {
           'Status changed from ' || request.status || ' to ' || $2::text || ' by ' || $3::text || '.' AS audit_note
         FROM coverage_requests AS request, automation_lock, notification_lock
         WHERE request.id = $1
+          ${review ? `OR ($9::boolean AND $2::text IN ('on_radar', 'closed')
+            AND $7::text <> '' AND request.status IN ('requested', 'on_radar')
+            AND EXISTS (
+              SELECT 1 FROM coverage_requests anchor
+              WHERE anchor.id = $1
+                AND anchor.canonical_target_key = request.canonical_target_key
+                AND anchor.baseline_coverage_fingerprint = request.baseline_coverage_fingerprint
+                AND (anchor.target_type <> 'store' OR anchor.store_id = request.store_id
+                  OR (anchor.store_address IS NOT NULL AND anchor.store_address = request.store_address))
+            ))` : ""}
       ), stopped_jobs AS (
         UPDATE coverage_request_automation_jobs AS job
         SET
@@ -782,14 +798,31 @@ export class CoverageRequestRepository {
         RETURNING request.id, request.status
       )
       ${review ? `, saved_review AS (
-        INSERT INTO coverage_request_reviews(request_id,internal_note,member_update,priority,actor_id)
-        SELECT id,$6,$7,$8,$5 FROM updated_request
-        ON CONFLICT(request_id) DO UPDATE SET internal_note=EXCLUDED.internal_note,
-          member_update=EXCLUDED.member_update,priority=EXCLUDED.priority,actor_id=EXCLUDED.actor_id,updated_at=$4::timestamptz
+        INSERT INTO coverage_request_reviews(request_id,internal_note,member_update,priority,actor_id,updated_at)
+        SELECT id,CASE WHEN id = $1 THEN $6 ELSE '' END,$7,
+          CASE WHEN id = $1 THEN $8 ELSE COALESCE(previous.priority,'normal') END,$5,$4::timestamptz
+        FROM updated_request LEFT JOIN coverage_request_reviews previous ON previous.request_id = updated_request.id
+        ON CONFLICT(request_id) DO UPDATE SET
+          internal_note=CASE WHEN EXCLUDED.request_id = $1 THEN EXCLUDED.internal_note ELSE coverage_request_reviews.internal_note END,
+          member_update=EXCLUDED.member_update,priority=EXCLUDED.priority,actor_id=EXCLUDED.actor_id,
+          updated_at=CASE WHEN coverage_request_reviews.member_update IS DISTINCT FROM EXCLUDED.member_update
+            THEN EXCLUDED.updated_at ELSE coverage_request_reviews.updated_at END
         RETURNING request_id
+      ), published_updates AS (
+        SELECT saved_review.request_id
+        FROM saved_review
+        WHERE $7::text <> '' AND NOT EXISTS (
+          SELECT 1 FROM coverage_request_reviews existing
+          WHERE existing.request_id = saved_review.request_id AND existing.member_update = $7
+        )
       ), saved_audit AS (
         INSERT INTO owner_workspace_audit(actor_id,action,target_id,details)
-        SELECT $5,'coverage_review',request_id,jsonb_build_object('status',$2::text,'priority',$8::text) FROM saved_review
+        SELECT $5,'coverage_review',saved_review.request_id,
+          jsonb_build_object('status',$2::text,'priority',$8::text) ||
+          CASE WHEN published_updates.request_id IS NOT NULL
+            THEN jsonb_build_object('memberUpdatePublishedAt', EXTRACT(EPOCH FROM $4::timestamptz))
+            ELSE '{}'::jsonb END
+        FROM saved_review LEFT JOIN published_updates USING (request_id)
       )` : ""}
       SELECT
         updated_request.id AS request_id,
@@ -798,15 +831,29 @@ export class CoverageRequestRepository {
         (owner_status_change.previous_status IS DISTINCT FROM updated_request.status) AS changed,
         (SELECT COUNT(*)::int FROM stopped_jobs) AS jobs_stopped,
         (SELECT COUNT(*)::int FROM requeued_jobs) AS jobs_queued
+        ${review ? `, CASE WHEN EXISTS (
+          SELECT 1 FROM published_updates WHERE published_updates.request_id = updated_request.id
+        ) THEN owner_status_change.user_id END AS member_update_recipient` : ""}
       FROM updated_request
       JOIN owner_status_change ON owner_status_change.id = updated_request.id
-    `, [requestId, status, changedBy, now, ...(review ? [review.actorId,review.internalNote,review.memberUpdate,review.priority] : [])]) as Array<{
+      ORDER BY (updated_request.id = $1) DESC, updated_request.id
+    `, [requestId, status, changedBy, now, ...(review ? [review.actorId,review.internalNote,review.memberUpdate,review.priority,review.applyToMatchingRequests === true] : [])]);
+    // Lock before the review statement takes its snapshot so concurrent retries
+    // can see and reuse the already-published member update.
+    const result = review
+      ? (await this.database.transaction(transaction => [
+        transaction.query(AUTOMATION_LOCK_SQL),
+        query(transaction),
+      ], { isolationLevel: "ReadCommitted" }))[1]
+      : await query(this.database);
+    const rows = result as Array<{
       request_id?: unknown;
       previous_status?: unknown;
       status?: unknown;
       changed?: unknown;
       jobs_stopped?: unknown;
       jobs_queued?: unknown;
+      member_update_recipient?: unknown;
     }>;
     const row = rows[0];
     if (!row?.request_id || !REQUEST_STATUSES.has(row.status as CoverageRequestStatus)) return null;
@@ -820,6 +867,13 @@ export class CoverageRequestRepository {
       changed: Boolean(row.changed),
       jobsStopped: Number(row.jobs_stopped || 0),
       jobsQueued: Number(row.jobs_queued || 0),
+      ...(review ? {
+        memberUpdateRecipients: rows.flatMap(item => {
+          const userId = nullableString(item.member_update_recipient);
+          return userId ? [{ requestId: asString(item.request_id), userId }] : [];
+        }),
+        matchingRequestsUpdated: rows.length - 1,
+      } : {}),
     };
   }
 

@@ -21,6 +21,7 @@ import { coverageContext, supportContext } from '../../../src/continuity/bottle-
 import { FeedSkeleton } from "../../../src/components/FeedSkeleton";
 import { SignalCard } from "../../../src/components/SignalCard";
 import { useMobileApi } from "../../../src/hooks/useMobileApi";
+import { CoverageUpdateBanner } from "../../../src/coverage/CoverageUpdateBanner";
 import { useScreenRevalidation } from "../../../src/hooks/useScreenRevalidation";
 import { DEFAULT_SIGNAL_FILTERS, activeFilterCount, areaOptionsForState, areaSelectorLabel, filterSignalsByRarity, normalizedFilters, rarityOptionsForView, serverSignalFilters, toggleRarity, type SignalFeedFilters } from "../../../src/signals/feed-filters";
 import { acceptQueuedSignals, reconcileDisplayedSignals, reconcileQueuedSignals, sortSignalTimeline } from "../../../src/signals/home-feed-live";
@@ -772,6 +773,7 @@ export default function SignalFeedScreen() {
         <Image source={require("../../../assets/home-header-fade.png")} resizeMode="stretch" style={styles.feedFade} />
         <View style={styles.feedShade} />
       </View>
+      <CoverageUpdateBanner />
       <FlatList
       key={JSON.stringify([userId, view])}
       removeClippedSubviews={false}

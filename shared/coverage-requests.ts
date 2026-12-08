@@ -5,4 +5,5 @@ export interface CoverageRequestItem {
   areaLabel: string; canonicalTargetKey: string; storeName: string | null;
   status: CoverageStatus; requestedAt: string; updatedAt: string;
   memberUpdate?: string | null;
+  memberUpdateAt?: string | null;
 }

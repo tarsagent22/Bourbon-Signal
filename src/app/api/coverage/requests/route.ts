@@ -22,9 +22,30 @@ export async function GET() {
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   try {
     const requests = await getCoverageRequestRepository().listForUser(userId);
-    const reviews = await coverageDatabase().query('SELECT review.request_id, review.member_update, review.updated_at FROM coverage_request_reviews review JOIN coverage_requests request ON request.id=review.request_id WHERE request.user_id=$1', [userId]) as Array<{request_id:string;member_update:string;updated_at:string}>;
+    const reviews = await coverageDatabase().query(`
+      SELECT review.request_id, review.member_update, review.updated_at,
+        EXISTS (
+          SELECT 1 FROM owner_workspace_audit audit
+          WHERE audit.target_id = review.request_id AND audit.action = 'coverage_review'
+            AND audit.details->'memberUpdatePublishedAt' = to_jsonb(EXTRACT(EPOCH FROM review.updated_at))
+        ) AS should_notify
+      FROM coverage_request_reviews review
+      JOIN coverage_requests request ON request.id=review.request_id
+      WHERE request.user_id=$1
+    `, [userId]) as Array<{request_id:string;member_update:string;updated_at:string;should_notify:boolean}>;
     const updates = new Map(reviews.map(r=>[r.request_id,r]));
-    const memberRequests=requests.map(r=>{const update=updates.get(r.id);return {...r,memberUpdate:update?.member_update||null,updatedAt:update?.member_update&&update.updated_at&&new Date(update.updated_at).getTime()>Date.parse(r.updatedAt)?new Date(update.updated_at).toISOString():r.updatedAt};});
+    const memberRequests = requests.map(request => {
+      const review = updates.get(request.id);
+      const memberUpdate = review?.member_update || null;
+      const reviewUpdatedAt = memberUpdate && review?.updated_at ? new Date(review.updated_at).toISOString() : null;
+      return {
+        ...request,
+        memberUpdate,
+        memberUpdateAt: review?.should_notify ? reviewUpdatedAt : null,
+        updatedAt: reviewUpdatedAt && Date.parse(reviewUpdatedAt) > Date.parse(request.updatedAt)
+          ? reviewUpdatedAt : request.updatedAt,
+      };
+    });
     return NextResponse.json({ contractVersion: "bourbon-signal/member-coverage-requests@1", requests: memberRequests }, {
       headers: { "Cache-Control": "private, no-store" },
     });
@@ -57,7 +78,10 @@ export async function POST(request: NextRequest) {
       baselineCoverageFingerprint: context.state?.fingerprint || "",
       matchedStore: context.matchedStore,
     });
-    const saved = await getCoverageRequestRepository().upsertForUser(userId, target);
+    const saved = await getCoverageRequestRepository().upsertForUser(userId, {
+      ...target,
+      legacyCanonicalTargetKeys: inspection.status === "matched" ? inspection.alias.legacyCanonicalTargetKeys : undefined,
+    });
     return NextResponse.json({
       contractVersion: "bourbon-signal/member-coverage-requests@1",
       request: saved,

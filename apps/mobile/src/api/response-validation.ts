@@ -97,7 +97,7 @@ const checks: Record<string, Check> = {
   '/api/admin/sightings': v=>obj({sightings:arr(obj({id:str,reporterUserId:str,bottleName:str,reporterName:str,reviewReasons:strings}))})(v)||obj({ok:one(true)})(v),
   '/api/admin/bottle-contributions': v=>obj({contributions:arr(obj({id:str,status:str}))})(v)||obj({ok:one(true)})(v),
   '/api/admin/signal-points': v=>obj({queue:arr(obj({id:str,status:str,itemKey:str,accountEmail:str,pointsSpent:num,fulfillmentType:one("physical","digital"),carrier:nullable(str),trackingNumber:nullable(str),shippingAddress:nullable(record)}))})(v)||obj({ok:one(true)})(v),
-  '/api/coverage/requests': v=>obj({requests:arr(obj({id:str,stateCode:str,areaLabel:str,updatedAt:str,status:one('requested','on_radar','improved','closed'),memberUpdate:optional(nullable(str))}))})(v)||obj({request:obj({id:str,status:str})})(v),
+  '/api/coverage/requests': v=>obj({requests:arr(obj({id:str,stateCode:str,areaLabel:str,updatedAt:str,status:one('requested','on_radar','improved','closed'),memberUpdate:optional(nullable(str)),memberUpdateAt:optional(nullable(str))}))})(v)||obj({request:obj({id:str,status:str})})(v),
   '/api/member/shipping': obj({ record: nullable(shipping), defaultRecipientName: optional(str) }),
   '/api/signal-points/redemptions': obj({ ok: one(true), redemptionId: optional(str), status: optional(str), balance: optional(num), membershipMonth:optional(nullable(membershipMonth)) }),
   '/api/user/preferences': preferencesResponse,

@@ -99,7 +99,10 @@ export function PushResponseHandler() {
   useEffect(() => {
     const route = queue.current.take(isLoaded && !!isSignedIn, Boolean(navigationState?.key) && foreground);
     if (!route) return;
-    try { router.push(route); track('alert_opened', { entry: 'radar' }); } catch {
+    try {
+      router.push(route);
+      if (route.pathname === '/(app)/(tabs)/radar') track('alert_opened', { entry: 'radar' });
+    } catch {
       // Keep the destination pending if the navigator is still mounting.
       if (navigationAttempts.current++ < 3) {
         const retry = setTimeout(() => setRevision(value => value + 1), 250);
