@@ -33,6 +33,28 @@ test('invalid manual statuses cannot create improved coverage or prototype statu
  for(const status of ['improved','toString','__proto__',null])assert.equal((await handler.PATCH(new Request('https://example.test',{method:'PATCH',body:JSON.stringify({id:'request',status})}))).status,400);
  assert.equal(writes,0);
 });
+test('coverage push requires the requester’s explicit current push opt-in before contacting their owned device', async () => {
+ const deliveries=[]; const loaded=[]; const leases=[];
+ const {sendCoverageUpdatePush}=moduleFrom('src/lib/coverage-update-push.ts',{
+  './alert-queue/member-lease':{withMemberAlertLease:async(id,fn,options)=>{assert.equal(options.requireDurable,true);leases.push(id);return {acquired:true,result:await fn(async()=>{})};}},
+  './notification-preferences':moduleFrom('src/lib/notification-preferences.ts'),
+  './push-devices':{pushPreferenceProjectionAllowsDelivery:value=>value?.status!=='pending',enabledPushTokens:()=>['test-token'],buildCoverageUpdatePushMessages:(tokens,id)=>tokens.map(to=>({to,id}))},
+  './push-ownership':{sendOwnedExpoPushMessages:async(id,_devices,messages)=>{deliveries.push({id,messages});return {accepted:1};}},
+ });
+ async function tryOutcome(push,projection) {
+  return sendCoverageUpdatePush('requesting-member','checked-request',async(id)=>{
+   loaded.push(id);
+   return {publicMetadata:{notificationPreferences:{push}},privateMetadata:{pushDevices:[{enabled:true}],pushPreferenceProjection:projection}};
+  });
+ }
+ assert.equal(await tryOutcome({enabled:false}), 'inAppOnly');
+ assert.equal(await tryOutcome(undefined), 'inAppOnly');
+ assert.equal(await tryOutcome({enabled:true},{status:'pending'}), 'inAppOnly');
+ assert.equal(await tryOutcome({enabled:true},{status:'saved'}), 'accepted');
+ assert.deepEqual(deliveries,[{id:'requesting-member',messages:[{to:'test-token',id:'checked-request'}]}]);
+ assert.deepEqual(loaded,Array(4).fill('requesting-member'));
+ assert.deepEqual(leases,loaded);
+});
 test('member history scopes review reads and exposes no private notes',async()=>{
  let account;
  const handler=functions('src/app/api/coverage/requests/route.ts',['GET'],{NextResponse:{json:Response.json},authenticatedUserId:async()=>'member_a',getCoverageRequestRepository:()=>({listForUser:async id=>[{id:'request_a',status:'on_radar'}]}),coverageDatabase:()=>({query:async(sql,params)=>{assert.match(sql,/WHERE request.user_id=\$1/);assert.doesNotMatch(sql,/internal_note/);account=params[0];return [{request_id:'request_a',member_update:'Reviewing stores'}];}})});
