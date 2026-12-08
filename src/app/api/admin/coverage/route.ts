@@ -1,8 +1,7 @@
 import { requireOwnerApiAccess } from '@/lib/owner-auth';
 import { getCoverageRequestRepository } from '@/lib/coverage-request-repository';
 import { coverageDatabase } from '@/lib/owner-workspace';
-import { buildCoverageUpdatePushMessages, enabledPushTokens, pushPreferenceProjectionAllowsDelivery } from '@/lib/push-devices';
-import { sendOwnedExpoPushMessages } from '@/lib/push-ownership';
+import { sendCoverageUpdatePush } from '@/lib/coverage-update-push';
 import { coverageStatusLabels, type CoverageStatus } from '../../../../../shared/coverage-requests';
 export async function GET() {
   const owner = await requireOwnerApiAccess(); if (owner.error) return owner.error;
@@ -29,24 +28,8 @@ export async function PATCH(request: Request) {
     const pushes = { inAppOnly: 0, accepted: 0, unconfirmed: 0 };
     const recipients = new Map((memberUpdateRecipients ?? []).map(recipient => [recipient.userId, recipient.requestId]));
     for (const [userId, requestId] of recipients) {
-      try {
-        const user = await owner.client.users.getUser(userId);
-        const metadata = user.privateMetadata;
-        if (!pushPreferenceProjectionAllowsDelivery(metadata.pushPreferenceProjection)) {
-          pushes.inAppOnly += 1;
-          continue;
-        }
-        const devices = metadata.pushDevices;
-        const messages = buildCoverageUpdatePushMessages(enabledPushTokens(devices), requestId);
-        const sent = messages.length ? await sendOwnedExpoPushMessages(userId, devices, messages) : null;
-        if (sent?.accepted) pushes.accepted += 1;
-        else if (sent?.rejected) pushes.unconfirmed += 1;
-        else pushes.inAppOnly += 1;
-      } catch {
-        // The in-app update is already available. Provider uncertainty must
-        // never cause an automatic resend.
-        pushes.unconfirmed += 1;
-      }
+      const push = await sendCoverageUpdatePush(userId, requestId, id => owner.client.users.getUser(id));
+      pushes[push] += 1;
     }
     return Response.json({ ok: true, result: publicResult, pushes });
   } catch { return Response.json({ error: 'Coverage review could not be saved. Refresh before retrying.' }, { status: 503 }); }
