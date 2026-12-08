@@ -808,9 +808,21 @@ export class CoverageRequestRepository {
           updated_at=CASE WHEN coverage_request_reviews.member_update IS DISTINCT FROM EXCLUDED.member_update
             THEN EXCLUDED.updated_at ELSE coverage_request_reviews.updated_at END
         RETURNING request_id
+      ), published_updates AS (
+        SELECT saved_review.request_id
+        FROM saved_review
+        WHERE $7::text <> '' AND NOT EXISTS (
+          SELECT 1 FROM coverage_request_reviews existing
+          WHERE existing.request_id = saved_review.request_id AND existing.member_update = $7
+        )
       ), saved_audit AS (
         INSERT INTO owner_workspace_audit(actor_id,action,target_id,details)
-        SELECT $5,'coverage_review',request_id,jsonb_build_object('status',$2::text,'priority',$8::text) FROM saved_review
+        SELECT $5,'coverage_review',saved_review.request_id,
+          jsonb_build_object('status',$2::text,'priority',$8::text) ||
+          CASE WHEN published_updates.request_id IS NOT NULL
+            THEN jsonb_build_object('memberUpdatePublishedAt', EXTRACT(EPOCH FROM $4::timestamptz))
+            ELSE '{}'::jsonb END
+        FROM saved_review LEFT JOIN published_updates USING (request_id)
       )` : ""}
       SELECT
         updated_request.id AS request_id,
@@ -819,11 +831,8 @@ export class CoverageRequestRepository {
         (owner_status_change.previous_status IS DISTINCT FROM updated_request.status) AS changed,
         (SELECT COUNT(*)::int FROM stopped_jobs) AS jobs_stopped,
         (SELECT COUNT(*)::int FROM requeued_jobs) AS jobs_queued
-        ${review ? `, CASE WHEN $7::text <> '' AND EXISTS (
-          SELECT 1 FROM saved_review WHERE saved_review.request_id = updated_request.id
-        ) AND NOT EXISTS (
-          SELECT 1 FROM coverage_request_reviews existing
-          WHERE existing.request_id = updated_request.id AND existing.member_update = $7
+        ${review ? `, CASE WHEN EXISTS (
+          SELECT 1 FROM published_updates WHERE published_updates.request_id = updated_request.id
         ) THEN owner_status_change.user_id END AS member_update_recipient` : ""}
       FROM updated_request
       JOIN owner_status_change ON owner_status_change.id = updated_request.id

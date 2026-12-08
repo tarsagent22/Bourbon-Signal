@@ -60,6 +60,10 @@ assert.equal((await repository.listForUser('user_third'))[0].status,'requested')
 assert.equal(reviewedRows.some(row=>row.request_id===unrelated.id),false);
 const retried = await repository.updateStatusForOwner(request.id,'on_radar','owner','2026-10-07T12:00:00Z',{...reviewInput,applyToMatchingRequests:true});
 assert.deepEqual(retried?.memberUpdateRecipients,[]);
+const publishedAudits = await db.query<{target_id:string}>(`SELECT audit.target_id FROM owner_workspace_audit audit
+  JOIN coverage_request_reviews review ON review.request_id=audit.target_id
+  WHERE audit.details->'memberUpdatePublishedAt'=to_jsonb(EXTRACT(EPOCH FROM review.updated_at))`);
+assert.deepEqual(publishedAudits.rows.map(row => row.target_id).sort(),[request.id,matching.id].sort());
 await db.query('DELETE FROM coverage_requests WHERE id IN ($1,$2)',[request.id,matching.id]);
 assert.equal((await db.query('SELECT * FROM coverage_request_reviews')).rows.length,0,'account deletion can cascade request notes');
 const typedNavarre = {targetType:'store',stateCode:'FL',manualCity:'Navarre',manualStoreName:'ABC Liqours'};
