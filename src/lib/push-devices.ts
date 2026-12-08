@@ -22,7 +22,7 @@ export interface ExpoPushMessage {
   sound: "default";
   title: string;
   body: string;
-  data: { screen: "radar"; alertId: string; summary?: true };
+  data: { screen: "radar"; alertId: string; summary?: true } | { screen: "coverage" };
   priority: "high";
 }
 
@@ -129,6 +129,22 @@ export function buildExpoPushMessages(tokens: string[], alert: PushReportDetails
   }));
 }
 
+const COVERAGE_PUSH_COPY = {
+  title: "Coverage request update",
+  body: "Open Bourbon Signal to see your coverage update.",
+};
+
+export function buildCoverageUpdatePushMessages(tokens: string[], requestId: string): ExpoPushMessage[] {
+  return Array.from(new Set(tokens.filter(validExpoPushToken))).map(to => ({
+    to,
+    dedupeKey: requestId,
+    sound: "default",
+    priority: "high",
+    ...COVERAGE_PUSH_COPY,
+    data: { screen: "coverage" },
+  }));
+}
+
 export async function sendExpoPushMessages(messages: ExpoPushMessage[], fetcher: typeof fetch = fetch) {
   if (!messages.length) return { accepted: 0, rejected: 0, tickets: [] as Array<{ id: string; token: string }>, invalidTokens: [] as string[] };
   let accepted = 0;
@@ -138,11 +154,15 @@ export async function sendExpoPushMessages(messages: ExpoPushMessage[], fetcher:
   for (let index = 0; index < messages.length; index += 100) {
     const chunk = messages.slice(index, index + 100);
     // Allowlist wire fields: internal dedupe identity must never reach an OS queue.
-    const payloadMessages = chunk.map(({ to, sound, priority, data, bottleNames, reportDetails }) => ({
-      to, sound, priority,
-      ...buildPushPreview(data.alertId, bottleNames, reportDetails),
-      data: { screen: "radar", alertId: data.alertId, ...(data.summary === true ? { summary: true } : {}) },
-    }));
+    const payloadMessages = chunk.map(({ to, sound, priority, data, bottleNames, reportDetails }) => (
+      data.screen === "coverage"
+        ? { to, sound, priority, ...COVERAGE_PUSH_COPY, data: { screen: "coverage" } }
+        : {
+          to, sound, priority,
+          ...buildPushPreview(data.alertId, bottleNames, reportDetails),
+          data: { screen: "radar", alertId: data.alertId, ...(data.summary === true ? { summary: true } : {}) },
+        }
+    ));
     const response = await fetcher(EXPO_PUSH_ENDPOINT, { method: "POST", headers: expoHeaders(), body: JSON.stringify(payloadMessages) });
     if (!response.ok) throw new Error(`Expo push request failed (${response.status}).`);
     const payload = (await response.json().catch(() => ({}))) as { data?: Array<{ status?: string; id?: string; details?: { error?: string } }> };

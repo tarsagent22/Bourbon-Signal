@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildExpoPushMessages, disablePushDevice, disablePushTokens, enabledPushTokens, normalizePushDevices, pushPreferenceProjectionAllowsDelivery, reconcileExpoPushReceipts, registerPushDevice, sendExpoPushMessages, validExpoPushToken } from "../src/lib/push-devices.ts";
+import { buildCoverageUpdatePushMessages, buildExpoPushMessages, disablePushDevice, disablePushTokens, enabledPushTokens, normalizePushDevices, pushPreferenceProjectionAllowsDelivery, reconcileExpoPushReceipts, registerPushDevice, sendExpoPushMessages, validExpoPushToken } from "../src/lib/push-devices.ts";
 
 const tokenA = "ExponentPushToken[aaaaaaaaaaaaaaaaaaaa]";
 const tokenB = "ExpoPushToken[bbbbbbbbbbbbbbbbbbbb]";
@@ -65,6 +65,18 @@ assert.equal(groupedWire.title, grouped.title);
 assert.equal(groupedWire.body, grouped.body);
 assert.deepEqual(groupedWire.data, { screen: "radar", alertId: "grouped" });
 assert.doesNotMatch(JSON.stringify(groupedWire), /Private store|Private area|private-user|Injected title|bottleNames|dedupeKey/);
+
+let coverageWire: unknown;
+const coverageMessages = buildCoverageUpdatePushMessages([tokenA, tokenA], "private-request-id");
+const coverageSent = await sendExpoPushMessages(coverageMessages, (async (_url, init) => {
+  coverageWire = JSON.parse(String(init?.body))[0];
+  return Response.json({ data: [{ status: "ok", id: "coverage-ticket" }] });
+}) as typeof fetch);
+assert.equal(coverageSent.accepted, 1);
+assert.deepEqual(coverageWire, { to: tokenA, sound: "default", priority: "high",
+  title: "Coverage request update", body: "Open Bourbon Signal to see your coverage update.",
+  data: { screen: "coverage" } });
+assert.doesNotMatch(JSON.stringify(coverageWire), /private-request-id/);
 
 const dirtyName = buildExpoPushMessages([tokenA], { id: "dirty", bottleName: "  Stagg\n\u202e  ", storeLabel: "unused", matchedArea: "unused" })[0]!;
 assert.match(dirtyName.title, /Stagg/);

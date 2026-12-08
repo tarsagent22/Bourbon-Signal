@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { CoverageRequestRepository } from '../src/lib/coverage-request-repository';
+import { inspectCoverageRequestStoreAliasPayload } from '../src/lib/coverage-location-aliases';
 import { validatePriceReview } from '../src/lib/collection-price-review';
 import { collectionValueForMember } from '../src/lib/collection-value';
 import { collectionPricingHealth } from '../src/lib/collection-pricing-health';
@@ -37,7 +38,9 @@ const repository=new CoverageRequestRepository(adapter);
 const target={targetType:'city' as const,stateCode:'NC',areaKey:'raleigh',areaLabel:'Raleigh',storeId:null,storeName:null,storeAddress:null,canonicalTargetKey:'city:NC:raleigh',notificationEnabled:false,baselineCoverageFingerprint:'test-coverage-v1'};
 const request=await repository.upsertForUser('user_member',target,now.toISOString());
 assert.equal((await repository.listForUser('user_other')).length,0);
-await repository.updateStatusForOwner(request.id,'on_radar','chandlertodd22@gmail.com',now.toISOString(),{actorId:'owner',internalNote:'Private investigation note',memberUpdate:'We are reviewing local stores.',priority:'high'});
+const reviewInput = {actorId:'owner',internalNote:'Private investigation note',memberUpdate:'We are reviewing local stores.',priority:'high' as const};
+const firstUpdate = await repository.updateStatusForOwner(request.id,'on_radar','owner',now.toISOString(),reviewInput);
+assert.deepEqual(firstUpdate?.memberUpdateRecipients,[{requestId:request.id,userId:'user_member'}]);
 const review=(await db.query<{internal_note:string;member_update:string}>('SELECT * FROM coverage_request_reviews')).rows[0];
 assert.equal(review.internal_note,'Private investigation note');
 assert.equal(review.member_update,'We are reviewing local stores.');
@@ -45,8 +48,33 @@ assert.equal((await db.query('SELECT * FROM owner_workspace_audit')).rows.length
 await assert.rejects(()=>repository.updateStatusForOwner(request.id,'closed','chandlertodd22@gmail.com',now.toISOString(),{actorId:'owner',internalNote:'bad',memberUpdate:'bad',priority:'invalid' as any}));
 assert.equal((await repository.listForUser('user_member'))[0].status,'on_radar','note failure rolls back status and queue changes');
 assert.equal((await db.query('SELECT * FROM owner_workspace_audit')).rows.length,1,'failed review has no success audit');
-await db.query('DELETE FROM coverage_requests WHERE id=$1',[request.id]);
+const matching = await repository.upsertForUser('user_other',target,now.toISOString());
+const unrelated = await repository.upsertForUser('user_third',{...target,baselineCoverageFingerprint:'different'},now.toISOString());
+const repeated = await repository.updateStatusForOwner(request.id,'on_radar','owner','2026-10-06T12:00:00Z',{...reviewInput,applyToMatchingRequests:true});
+assert.deepEqual(repeated?.memberUpdateRecipients,[{requestId:matching.id,userId:'user_other'}]);
+assert.equal(repeated?.matchingRequestsUpdated,1);
+const reviewedRows = (await db.query<{request_id:string;internal_note:string;updated_at:Date}>('SELECT request_id,internal_note,updated_at FROM coverage_request_reviews ORDER BY request_id')).rows;
+assert.equal(reviewedRows.find(row=>row.request_id===request.id)?.updated_at.toISOString(),now.toISOString());
+assert.equal(reviewedRows.find(row=>row.request_id===matching.id)?.internal_note,'');
+assert.equal((await repository.listForUser('user_third'))[0].status,'requested');
+assert.equal(reviewedRows.some(row=>row.request_id===unrelated.id),false);
+const retried = await repository.updateStatusForOwner(request.id,'on_radar','owner','2026-10-07T12:00:00Z',{...reviewInput,applyToMatchingRequests:true});
+assert.deepEqual(retried?.memberUpdateRecipients,[]);
+await db.query('DELETE FROM coverage_requests WHERE id IN ($1,$2)',[request.id,matching.id]);
 assert.equal((await db.query('SELECT * FROM coverage_request_reviews')).rows.length,0,'account deletion can cascade request notes');
+const typedNavarre = {targetType:'store',stateCode:'FL',manualCity:'Navarre',manualStoreName:'ABC Liqours'};
+const alias = inspectCoverageRequestStoreAliasPayload(typedNavarre);
+assert.equal(alias.status,'matched');
+assert.equal(inspectCoverageRequestStoreAliasPayload({...typedNavarre,manualCity:'Pensacola'}).status,'unmatched');
+assert.equal(inspectCoverageRequestStoreAliasPayload({...typedNavarre,manualAddress:'100 Other Avenue'}).status,'conflict');
+const legacyTarget = {...target,targetType:'store' as const,stateCode:'FL',areaLabel:'Navarre',areaKey:'navarre',storeName:'ABC Liqours',canonicalTargetKey:'store:FL:manual:navarre:abc-liqours'};
+const firstNavarre = await repository.upsertForUser('user_navarre',legacyTarget);
+const repeatNavarre = await repository.upsertForUser('user_navarre',{
+  ...legacyTarget,storeId:alias.alias.storeId,storeName:'ABC #203 - Navarre',
+  canonicalTargetKey:'store:FL:abc-fine-wine-spirits-203',legacyCanonicalTargetKeys:alias.alias.legacyCanonicalTargetKeys,
+});
+assert.equal(repeatNavarre.id,firstNavarre.id);
+assert.equal((await repository.listForUser('user_navarre')).length,1);
 await db.close();
 console.log('Owner workspace: pricing evidence/outliers/freshness, durable atomic review and account isolation passed.');
 

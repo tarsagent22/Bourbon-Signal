@@ -2518,7 +2518,14 @@ function Coverage({ api }: { api: Api }) {
             onPress={() => setExpanded(expanded === r.id ? null : r.id)}
           />
           {expanded === r.id ? (
-            <CoverageEditor api={api} row={r} onRefresh={state.load} />
+            <CoverageEditor
+              api={api}
+              row={r}
+              onRefresh={state.load}
+              canShare={Boolean(r.canonicalTargetKey) && rows.some((other: Row) =>
+                other.id !== r.id && other.canonicalTargetKey === r.canonicalTargetKey
+                && ["requested", "on_radar"].includes(other.status))}
+            />
           ) : null}
         </View>
       ))}
@@ -2549,11 +2556,14 @@ function CoverageEditor({
   api,
   row,
   onRefresh,
+  canShare,
 }: {
   api: Api;
   row: Row;
   onRefresh: () => Promise<unknown>;
+  canShare: boolean;
 }) {
+  const [share, setShare] = useState(false);
   const [status, setStatus] = useState(row.status),
     [note, setNote] = useState(row.review?.internal_note || ""),
     [update, setUpdate] = useState(row.review?.member_update || ""),
@@ -2595,6 +2605,13 @@ function CoverageEditor({
         label={high ? "High priority âœ“" : "Set high priority"}
         onPress={() => setHigh(!high)}
       />
+      {canShare && update.trim() && status !== "requested" ? (
+        <Action
+          label="Share with matching open requests"
+          selected={share}
+          onPress={() => setShare(!share)}
+        />
+      ) : null}
       <Text style={ui.small}>Member preview: {update || "No update yet."}</Text>
       <Saved save={save} />
       <Action
@@ -2619,6 +2636,7 @@ function CoverageEditor({
                 internalNote: note,
                 memberUpdate: update,
                 priority: high ? "high" : "normal",
+                applyToMatchingRequests: share && Boolean(update.trim()) && status !== "requested",
               },
               status === "requested"
                 ? "Request queued for investigation."
