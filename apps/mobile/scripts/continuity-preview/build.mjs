@@ -6,7 +6,7 @@ await mkdir(output, { recursive: true });
 await build({ entryPoints: [path.join(here, 'entry.tsx')], outfile: path.join(output, 'app.js'), bundle: true, platform: 'browser', jsx: 'automatic', resolveExtensions: ['.web.tsx', '.web.ts', '.web.js', '.tsx', '.ts', '.jsx', '.js', '.json'], loader: { '.js': 'jsx', '.png': 'file', '.jpg': 'file', '.webp': 'file', '.ttf': 'file' }, define: { 'process.env.NODE_ENV': '"development"', 'process.env': '{}', __DEV__: 'true', global: 'globalThis' }, plugins: [{ name: 'local-preview-boundaries', setup(b) {
   b.onResolve({ filter: /^react-native$/ }, () => ({ path: path.join(here, 'native.jsx') }));
   b.onResolve({ filter: /^@expo\/vector-icons(\/MaterialCommunityIcons)?$/ }, () => ({ path: path.join(here, '../cohesion-preview/icons.jsx') }));
-  b.onResolve({ filter: /^(@clerk\/expo|expo-router|expo-secure-store|expo-crypto|expo-updates|react-native-safe-area-context)$|\/(useMobileApi|NativeBottleScanner)$|\/membership\/PurchasesProvider$|\/push\/push-registration$|\/sighting-photo-native$/ }, () => ({ path: path.join(here, 'fixture.tsx') }));
+  b.onResolve({ filter: /^(@clerk\/expo|expo-router|expo-secure-store|expo-crypto|expo-updates|expo-location|react-native-safe-area-context)$|\/(useMobileApi|NativeBottleScanner)$|\/membership\/PurchasesProvider$|\/push\/push-registration$|\/sighting-photo-native$/ }, () => ({ path: path.join(here, 'fixture.tsx') }));
   b.onResolve({ filter: /^expo-router\/react-navigation$/ }, () => ({ path: path.join(here, 'fixture.tsx') }));
   b.onResolve({ filter: /^expo-constants$/ }, () => ({ path: path.join(here, '../cohesion-preview/constants.js') }));
 } }] });

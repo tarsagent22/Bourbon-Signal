@@ -289,7 +289,7 @@ export function createMobileApi({
 
   return {
     getConversionConfig(platform: 'ios' | 'android') {
-      return request<{ enabled: boolean }>(`/api/v1/growth?platform=${platform}`, { fresh: true });
+      return request<{ enabled: boolean; radarOfferExperiment?: boolean }>(`/api/v1/growth?platform=${platform}`, { fresh: true });
     },
     recordConversion(body: import('../../../../shared/mobile-conversion').ConversionContext & {
       event: import('../../../../shared/mobile-conversion').MobileConversionEvent; installation: string; platform: 'ios' | 'android';

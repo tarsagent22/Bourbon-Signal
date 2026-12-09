@@ -31,7 +31,7 @@ export async function saveMobileConversion(input: Event, userId: string | null) 
 }
 
 export async function readMobileConversion(sql = createProductionAlertQueueSqlExecutor()) {
-  const [steps, paid, cohort, renewals] = await Promise.all([
+  const [steps, paid, cohort, renewals, offerExperiment] = await Promise.all([
     sql.query(`SELECT event,platform,entry,coverage,COUNT(DISTINCT installation_hash)::int AS installs
       FROM mobile_conversion_events WHERE event_at >= NOW()-INTERVAL '30 days' AND event <> 'app_active'
       GROUP BY event,platform,entry,coverage ORDER BY event,platform,entry,coverage`),
@@ -79,6 +79,28 @@ export async function readMobileConversion(sql = createProductionAlertQueueSqlEx
         ))::int AS extended
       FROM initial f WHERE f.expires_at BETWEEN NOW()-INTERVAL '90 days' AND NOW()-INTERVAL '15 days'
       GROUP BY f.platform`),
+    sql.query(`WITH exposures AS (
+        SELECT DISTINCT ON (user_id) user_id, platform, entry, event_at AS seen_at
+        FROM mobile_conversion_events
+        WHERE event='radar_offer_seen' AND user_id IS NOT NULL AND coverage='current'
+          AND entry IN ('saved_bottle_card','saved_bottle_link')
+        ORDER BY user_id,event_at,entry
+      ), paid_periods AS (${STORE_PAID_PERIODS}), first_paid AS (
+        SELECT user_id,MIN(ordered_event_at) AS paid_at FROM paid_periods GROUP BY user_id
+      ), eligible AS (
+        SELECT e.*,p.paid_at FROM exposures e LEFT JOIN first_paid p ON p.user_id=e.user_id
+        WHERE e.seen_at BETWEEN NOW()-INTERVAL '44 days' AND NOW()-INTERVAL '14 days'
+          AND (p.paid_at IS NULL OR p.paid_at>=e.seen_at)
+      ), outcomes AS (
+        SELECT e.*,e.paid_at <= e.seen_at+INTERVAL '14 days' AS bought,
+          (SELECT count(DISTINCT a.event)=2 FROM mobile_conversion_events a
+            WHERE a.user_id=e.user_id AND a.platform=e.platform AND a.event IN ('watch_ready','push_ready')
+              AND a.event_at BETWEEN e.paid_at AND e.seen_at+INTERVAL '14 days') AS setup
+        FROM eligible e
+      )
+      SELECT platform,entry,COUNT(*)::int AS exposed,COUNT(*) FILTER (WHERE bought)::int AS paid,
+        COUNT(*) FILTER (WHERE bought AND setup)::int AS setup
+      FROM outcomes GROUP BY platform,entry ORDER BY platform,entry`),
   ]);
   const metrics = cohort.rows[0] || {};
   return {
@@ -89,5 +111,9 @@ export async function readMobileConversion(sql = createProductionAlertQueueSqlEx
     steps: steps.rows.map(row => ({ event: String(row.event), platform: String(row.platform), entry: String(row.entry), coverage: String(row.coverage), installs: Number(row.installs) })),
     paid: paid.rows.map(row => ({ platform: String(row.platform), accounts: Number(row.accounts) })),
     renewals: renewals.rows.map(row => ({ platform: String(row.platform), mature: Number(row.mature), extended: Number(row.extended) })),
+    offerExperiment: offerExperiment.rows.map(row => ({
+      platform: String(row.platform), variant: row.entry === 'saved_bottle_card' ? 'Visual card' : 'Text link',
+      exposed: Number(row.exposed), paid: Number(row.paid), setup: Number(row.setup),
+    })),
   };
 }

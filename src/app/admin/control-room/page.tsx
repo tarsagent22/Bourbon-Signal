@@ -514,6 +514,16 @@ export default async function CompanyControlRoomPage({ searchParams }: { searchP
                 <tbody>{nativeConversion.steps.map(row => <tr key={[row.event,row.platform,row.entry,row.coverage].join(':')}><td>{row.event.replaceAll('_', ' ')}</td><td>{row.platform}</td><td>{row.entry.replaceAll('_', ' ')}</td><td>{row.coverage}</td><td>{row.installs}</td></tr>)}</tbody>
               </table></div>
               {!nativeConversion.steps.length ? <p className="cr-note">No native funnel events yet.</p> : null}
+                <h3>Radar offer experiment</h3>
+                <p className="cr-note">First exposure per free account in an area with current alert coverage. Counts include accounts with a full 14 days of follow-up. Guided setup tracks a watched bottle and registered phone notifications after a store-confirmed paid start.</p>
+                {nativeConversion.offerExperiment.length ? <div className="cr-table-wrap">
+                  <table className="cr-table">
+                    <thead><tr><th>Platform</th><th>Offer</th><th>Exposed</th><th>Paid within 14 days</th><th>Paid and set up alerts</th></tr></thead>
+                    <tbody>{nativeConversion.offerExperiment.map(row => <tr key={row.platform + row.variant}>
+                      <td>{row.platform}</td><td>{row.variant}</td><td>{row.exposed}</td><td>{row.paid}</td><td>{row.setup}</td>
+                    </tr>)}</tbody>
+                  </table>
+                </div> : <p className="cr-note">No accounts have reached the 14-day follow-up window.</p>}
             </> : <p className="cr-note">Native funnel measurements are temporarily unavailable.</p>}
           </details>
           <details className="cr-details">

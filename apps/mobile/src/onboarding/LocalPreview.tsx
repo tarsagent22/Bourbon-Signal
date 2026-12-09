@@ -38,6 +38,21 @@ export function LocalReportCard({ report }: { report: LocalReport }) {
   </View>;
 }
 
+export function StatewideReport({ state }: { state: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const { result } = useLocalReport(state);
+  if (!result?.report) return null;
+  const stateName = discoveryStateName(state);
+  return <View style={{ gap: 8 }}>
+    <OnboardingButton secondary expanded={expanded} label={expanded ? 'Hide statewide report' : `See a recent ${stateName} report`}
+      onPress={() => setExpanded(value => !value)} />
+    {expanded ? <View style={{ gap: 6 }}>
+      <Text style={s.label}>Statewide example · {stateName}</Text>
+      <LocalReportCard report={result.report} />
+    </View> : null}
+  </View>;
+}
+
 export function useLocalReport(state: string, city = '') {
   const api = useMobileApi();
   const [attempt, setAttempt] = useState(0);

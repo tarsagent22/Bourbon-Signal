@@ -13,6 +13,9 @@ async function check(name, width, query, action, height = 844) {
   const page = await context.newPage(); const errors = [];
   page.setDefaultTimeout(5000); page.on('pageerror', error => errors.push(error.message));
   try {
+    const arm = new URLSearchParams(query).get('experiment');
+    if (arm) await page.addInitScript(installation => localStorage.setItem('bourbonsignal.conversion.installation.v1', installation),
+      `${arm === 'card' ? '3' : 'f'}1d0896e-0379-4df2-bdbd-880ff7ac5ef5`);
     await page.goto(`${base}/?${query}`); await page.getByText('LOCAL PREVIEW · SYNTHETIC DATA', { exact: true }).waitFor();
     await action(page);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'horizontal layout fits');
@@ -31,6 +34,53 @@ async function chooseMaker(page) {
   await page.getByRole('button', { name: "Check Maker's Mark", exact: true }).click();
 }
 for (const width of [390, 320]) {
+  await check('radar-offer-matching-report', width, 'screen=radar&tier=free&section=settings&report=match', async page => {
+    await page.getByRole('heading', { name: 'Get alerts for this bottle' }).waitFor();
+    await page.getByText('Retailer inventory report', { exact: true }).waitFor();
+    assert.equal(await page.getByText('Example notification', { exact: true }).count(), 0);
+    await page.getByRole('button', { name: 'See Barrel Proof', exact: true }).click();
+    await page.getByRole('heading', { name: /Get an alert for Maker.s Mark near Raleigh/ }).waitFor();
+    const params = await page.evaluate(() => window.continuityPreview.route.params);
+    assert.deepEqual(params, { watchBottle: "Maker's Mark", watchBottleId: 'makers-mark', state: 'NC', city: 'Raleigh', entry: 'saved_bottle' });
+  });
+  await check('radar-offer-example', width, 'screen=radar&tier=free&section=settings&report=other', async page => {
+    await page.getByText('Example notification', { exact: true }).waitFor();
+    await page.getByText('Your bottle stays saved on Free.', { exact: true }).waitFor();
+    assert.equal(await page.getByText('Retailer inventory report', { exact: true }).count(), 0);
+  });
+  await check('radar-offer-quiet-area', width, 'screen=radar&tier=free&section=settings&report=quiet', async page => {
+    await page.getByRole('button', { name: 'Try Bottle Check', exact: true }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'See Barrel Proof', exact: true }).count(), 0);
+    await page.getByRole('button', { name: 'Request coverage', exact: true }).click();
+    await page.getByText('From your selected area: Cary, NC. You can edit these details.', { exact: true }).waitFor();
+    const { state, area, kind } = await page.evaluate(() => window.continuityPreview.route.params);
+    assert.deepEqual({ state, area, kind }, { state: 'NC', area: 'Cary', kind: 'city' });
+  });
+  await check('first-run-statewide-report', width, 'screen=firstRun&tier=free&report=quiet', async page => {
+    await page.getByText('No recent reports here.', { exact: false }).waitFor();
+    await page.getByRole('button', { name: 'See a recent North Carolina report', exact: true }).click();
+    await page.getByText('Statewide example · North Carolina', { exact: true }).waitFor();
+    await page.getByText('Downtown ABC · Raleigh · $39.99', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Save this bottle', exact: true }).count(), 0);
+    await page.getByRole('button', { name: 'Try Bottle Check', exact: true }).click();
+    assert.deepEqual(await page.evaluate(() => window.continuityPreview.route.params), { state: 'NC', area: 'Cary' });
+  });
+  await check('guest-statewide-report', width, 'screen=localPreview&tier=free&report=quiet', async page => {
+    await page.getByRole('textbox', { name: 'Search states', exact: true }).fill('North Carolina');
+    await page.getByRole('radio', { name: 'North Carolina', exact: true }).click();
+    await page.getByRole('textbox', { name: 'City, county, or ZIP', exact: true }).fill('Cary');
+    await page.getByRole('button', { name: 'I’m 21 or older', exact: true }).click();
+    await page.getByRole('button', { name: 'See recent reports', exact: true }).click();
+    await page.getByRole('button', { name: 'See a recent North Carolina report', exact: true }).click();
+    await page.getByText('Statewide example · North Carolina', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Try Bottle Check', exact: true }).click();
+    assert.deepEqual(await page.evaluate(() => window.continuityPreview.route.params), { state: 'NC', city: 'Cary', intent: 'check' });
+  });
+  await check('radar-offer-link-arm', width, 'screen=radar&tier=free&section=settings&report=other&platform=ios&experiment=link', async page => {
+    await page.getByRole('button', { name: 'Get alerts for this bottle →', exact: true }).click();
+    await page.getByRole('heading', { name: /Get an alert for Maker.s Mark near Raleigh/ }).waitFor();
+    assert.equal(await page.evaluate(() => window.continuityPreview.route.params.entry), 'saved_bottle_link');
+  });
   await check('check-post-shelf', width, 'screen=check&state=VA&area=Richmond', async page => {
     await chooseMaker(page);
     await page.getByText('Your rating 8.5/10 · Buy again', { exact: true }).waitFor();

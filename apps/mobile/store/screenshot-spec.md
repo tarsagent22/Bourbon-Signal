@@ -2,9 +2,9 @@
 
 Store listing and subscription review captures are pending. Use the reviewed iOS and Android builds with representative, verified local data and an account dedicated to captures. Keep the locale, appearance, and status-bar treatment consistent. Capture at the dimensions required by the active store slots.
 
-1. **See what was reported near you.** Show the local preview with actual bottle, source, location, and report time. Label board shipments as leads.
-2. **Follow a bottle you’re looking for.** Show a real saved bottle and chosen area in Radar.
-3. **Get alerts for your bottles.** Show a real Barrel Proof alert in a verified market. Explain the alert source on the linked report, and keep the confirm-before-travel cue.
+1. **Save a bottle. See how alerts work.** Show a saved bottle and chosen area in Radar with the Barrel Proof offer. Keep the example notification label visible if the card shows an example.
+2. **See what was reported near you.** Show the local preview with actual bottle, source, location, and report time. Label board shipments as leads.
+3. **Get alerts for the bottles you follow.** Show a real Barrel Proof alert in a verified market. Explain the alert source on the linked report, and keep the confirm-before-travel cue.
 4. **Check the shelf price.** Show a real Bottle Check with a supported reference, scope, and confidence.
 5. **Keep track of your collection.** Show the shipped My Shelf screen with representative, non-sensitive bottle data.
 
