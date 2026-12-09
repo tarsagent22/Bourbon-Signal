@@ -63,7 +63,7 @@ const requests: any[] = [{ id: 'request-1', stateCode: 'NC', areaLabel: 'Raleigh
 const postPayloads: any[] = [];
 const reportType = query.get('report');
 const localArea = { state: 'NC', city: reportType === 'quiet' ? 'Cary' : 'Raleigh' };
-let savedHunt: SavedBottle | null = reportType ? {
+let savedHunt: SavedBottle | null = reportType && query.get('screen') !== 'check' ? {
   ...localArea, bottleId: 'makers-mark', bottle: owned[0].bottleName, savedAt: new Date(Date.now() - 86_400_000).toISOString(),
 } : null;
 function localReport(region: DiscoveryRegion): LocalReport | null {
@@ -88,6 +88,13 @@ const api: any = { ...useBaseApi(), accountIdentity: 'continuity-preview:session
   completeMobileOnboarding: async (body: any) => { if (body.draft) draft = body.draft; completed = body.action === 'complete' || body.action === 'quick_start'; return { completed }; },
   getLocalDiscovery: async (region: DiscoveryRegion) => ({ region, report: localReport(region) }),
   getSavedHuntBottle: async () => ({ saved: savedHunt }),
+  saveHuntBottle: async (input: DiscoveryRegion & { bottleId: string; remove?: boolean }) => {
+    const bottle = seed.find(row => row.id === input.bottleId);
+    savedHunt = !input.remove && bottle ? {
+      state: input.state, city: input.city, bottleId: bottle.id, bottle: bottle.name, savedAt: new Date().toISOString(),
+    } : null;
+    return { saved: savedHunt };
+  },
   getAlertPreview: async () => ({ status: 'unavailable', report: null }),
   getConversionConfig: async () => ({ enabled: query.has('experiment'), radarOfferExperiment: query.has('experiment') }),
   recordConversion: async () => ({ ok: true }),

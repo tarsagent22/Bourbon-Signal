@@ -95,6 +95,8 @@ for (const width of [390, 320]) {
     await page.getByRole('textbox', { name: 'Street address' }).fill('123 Main Street');
     await page.getByRole('textbox', { name: 'City', exact: true }).fill('Richmond');
     await page.getByRole('textbox', { name: 'State', exact: true }).fill('VA');
+    await page.getByRole('checkbox', { name: /I agree to the Terms of Use/ }).click();
+    await page.getByRole('button', { name: 'Agree and continue', exact: true }).click();
     await page.getByRole('button', { name: 'Post Signal', exact: true }).click();
     await page.getByRole('button', { name: 'View your Signal →' }).waitFor();
     await page.getByText(/130 Signal Points available/).waitFor();
@@ -143,15 +145,16 @@ for (const width of [390, 320]) {
     await page.getByRole('button', { name: 'Keep draft', exact: true }).last().click();
     assert.equal(await page.getByRole('textbox', { name: 'Bottle', exact: true }).inputValue(), 'My unfinished bottle');
   });
-  await check('membership-resumes-watch', width, 'screen=check&tier=free', async page => {
+  await check('membership-resumes-watch', width, 'screen=check&tier=free&report=other&platform=ios&state=NC&area=Raleigh', async page => {
     await chooseMaker(page);
-    await page.getByRole('button', { name: 'Watch in Radar', exact: true }).click();
-    await page.getByText(/Continue with Maker's Mark after choosing/).waitFor();
-    await page.evaluate(() => window.continuityPreview.completePurchase());
-    await page.getByRole('button', { name: 'Continue to watch this bottle' }).click();
-    await page.getByRole('textbox', { name: 'Search watched bottles' }).waitFor();
-    assert.equal(await page.getByRole('textbox', { name: 'Search watched bottles' }).inputValue(), "Maker's Mark");
-    await page.getByRole('button', { name: 'WATCH', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Save bottle', exact: true }).click();
+    await page.getByRole('button', { name: "Save Maker's Mark", exact: true }).click();
+    await page.getByRole('button', { name: 'See Barrel Proof', exact: true }).click();
+    await page.getByRole('button', { name: /Purchase Barrel Proof/ }).click();
+    await page.getByRole('button', { name: 'Entire state', exact: true }).click();
+    assert.deepEqual(await page.evaluate(() => window.continuityPreview.route.params), { state: 'NC', area: 'Raleigh', bottle: "Maker's Mark", confirmWatch: '1' });
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await page.getByRole('button', { name: 'Enable notifications', exact: true }).waitFor();
     assert.ok(await page.evaluate(() => window.continuityPreview.preferences.bottleAlertPreferences.bottleNames.includes("Maker's Mark")));
   });
   await check('coverage-prefill-and-status', width, 'screen=coverage&state=VA&area=Richmond&store=Preview%20Bottle%20Shop&address=123%20Main%20St', async page => {
@@ -224,7 +227,9 @@ for (const width of [390, 320]) {
     const login = page.getByRole('button', { name: 'Already a member? Log in', exact: true });
     assert.equal(await login.evaluate(element => getComputedStyle(element).borderTopWidth), '0px', 'login has no outlined box');
     const title = await heading.boundingBox(); const createBox = await create.boundingBox(); const loginBox = await login.boundingBox();
-    assert.ok(createBox.y >= title.y + title.height && createBox.y - title.y - title.height < 35, 'account actions directly follow headline');
+    const localBox = await page.getByRole('button', { name: 'See what’s near me', exact: true }).boundingBox();
+    assert.ok(localBox.y >= title.y + title.height && localBox.y - title.y - title.height < 35, 'local preview directly follows headline');
+    assert.ok(createBox.y >= localBox.y + localBox.height, 'account creation follows local discovery');
     assert.ok(loginBox.height >= 48 && loginBox.y >= createBox.y + createBox.height && loginBox.y + loginBox.height < 844, 'login is an obvious reachable full-width target');
     const field = page.getByTestId('signal-wave-field'); const bounds = await field.boundingBox();
     assert.ok(bounds.height > 780, 'welcome field reaches behind header and footer');
