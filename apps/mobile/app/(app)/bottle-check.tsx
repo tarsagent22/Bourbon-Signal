@@ -184,6 +184,7 @@ function BottleCheckScreen() {
   }, [focused, Boolean(selected), resetCheck]);
   const tasteNote = bottle ? personalTasteNote(bottle, preferences).replace('You rated this ', 'Your rating ').replace('You’d buy again', 'Buy again') : '';
   const personal = bottle && preferences ? bottleProfileState({ id: bottle.id, name: bottle.name }, preferences) : null;
+  const canSaveFreeBottle = preferences?.entitlements?.trackedBottleLimit === 0;
   return <View style={s.page}>
     <SafeAreaView edges={['top']} style={s.topSafe}><View style={s.topBar}>
       <Pressable accessibilityRole="button" accessibilityLabel={selected ? mode === 'search' ? 'Back to bottle search' : 'Back to scanner' : 'Close Bottle Check'} onPress={() => selected ? resetCheck(false) : router.back()} style={s.iconButton}><MaterialCommunityIcons name={selected ? 'chevron-left' : 'close'} size={24} color={colors.text} /></Pressable>
@@ -224,7 +225,7 @@ function BottleCheckScreen() {
           {loading ? <View style={s.reason}><ActivityIndicator size="small" color={colors.accent} /><Text style={s.note}>Checking prices in your region…</Text></View> : null}
           {detailsError || reportError ? <View><Text style={s.note}>{[detailsError, reportError].filter(Boolean).join(' ')}</Text><Pressable accessibilityRole="button" onPress={() => setRetry(value => value + 1)} style={s.textButton}><Text style={s.link}>Retry lookup</Text></Pressable></View> : null}
           <View style={s.actionRow}>
-            <Pressable accessibilityRole="button" accessibilityLabel={personal?.isWatched ? 'Watching bottle' : 'Watch bottle'} disabled={!preferences || watch.busy || personal?.isWatched} onPress={() => void watch.watch(bottle.name, { id: bottle.id, state: scope.state, city: scope.area })} style={s.smallAction}><MaterialCommunityIcons name="radar" size={19} color={colors.accent} /><Text style={s.smallActionText}>{personal?.isWatched ? 'Watching' : watch.busy ? 'Saving…' : preferences?.entitlements?.trackedBottleLimit === 0 ? 'Save bottle' : 'Watch'}</Text></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={personal?.isWatched ? 'Watching bottle' : canSaveFreeBottle ? 'Save bottle' : 'Watch bottle'} disabled={!preferences || watch.busy || personal?.isWatched} onPress={() => void watch.watch(bottle.name, { id: bottle.id, state: scope.state, city: scope.area })} style={s.smallAction}><MaterialCommunityIcons name="radar" size={19} color={colors.accent} /><Text style={s.smallActionText}>{personal?.isWatched ? 'Watching' : watch.busy ? 'Saving…' : canSaveFreeBottle ? 'Save bottle' : 'Watch'}</Text></Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel="Post sighting" onPress={() => handoff(bottle, 'post')} style={s.smallAction}><MaterialCommunityIcons name="map-marker-plus-outline" size={19} color={colors.accent} /><Text style={s.smallActionText}>Post sighting</Text></Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel="View bottle details" onPress={() => router.push({ pathname: '/(app)/bottle/[id]', params: { id: bottle.id, name: bottle.name } })} style={s.smallAction}><MaterialCommunityIcons name="bottle-wine-outline" size={19} color={colors.accent} /><Text style={s.smallActionText}>Details</Text></Pressable>
           </View>

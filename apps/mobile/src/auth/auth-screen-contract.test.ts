@@ -62,7 +62,8 @@ test("shortened first run reaches free value without an automatic paywall and pr
   assert.match(entry, /destination === "app".*Redirect href="\/\(app\)\/\(tabs\)"/);
   const membership = read("../../app/(app)/account/membership.tsx");
   assert.match(firstRun, /quick_start/);
-  assert.match(firstRun, /Check a bottle/);
+  assert.match(firstRun, /label="Try Bottle Check"/);
+  assert.match(firstRun, /pathname: '\/\(app\)\/bottle-check'/);
   assert.doesNotMatch(firstRun, /account\/membership/);
   assert.match(membership, /Keep browsing free/);
 });

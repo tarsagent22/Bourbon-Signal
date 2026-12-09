@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Text } from 'react-native';
 import { useConversionTracking } from '../../src/activity/useConversionTracking';
 import { discoveryRegion, type DiscoveryRegion } from '../../../../shared/local-discovery';
-import { LocalReportCard, RegionFields, regionLabel, useLocalReport } from '../../src/onboarding/LocalPreview';
+import { LocalReportCard, RegionFields, StatewideReport, regionLabel, useLocalReport } from '../../src/onboarding/LocalPreview';
 import { OnboardingButton, OnboardingFrame, s } from '../../src/onboarding/OnboardingUI';
 
 export default function LocalPreviewScreen() {
@@ -29,9 +29,10 @@ export default function LocalPreviewScreen() {
       {!result ? <Text accessibilityLiveRegion="polite" style={s.copy}>Checking recent reports…</Text> : null}
       {result?.failed ? <OnboardingButton secondary label="Retry reports" onPress={retry} /> : null}
       {result?.report ? <LocalReportCard report={result.report} /> : null}
-      {result && !result.failed && !result.report ? <Text style={s.copy}>There’s no recent public report for this area. You can still look up a bottle and check its price.</Text> : null}
+      {result && !result.failed && !result.report ? <Text style={s.copy}>No recent reports here. Use Bottle Check with a free account to look up a bottle and see price references when available.</Text> : null}
       {result?.report?.bottleId ? <OnboardingButton label="Save this bottle" onPress={() => signUp('watch')} /> : null}
-      <OnboardingButton secondary={Boolean(result?.report?.bottleId)} label="Check a bottle" onPress={() => signUp('check')} />
+      <OnboardingButton secondary={Boolean(result?.report?.bottleId)} label="Try Bottle Check" onPress={() => signUp('check')} />
+      {region.city && result && !result.failed && !result.report ? <StatewideReport key={region.state + region.city} state={region.state} /> : null}
       <OnboardingButton secondary label="Create a free account" onPress={() => signUp('browse')} />
     </> : <>
       <RegionFields state={state} city={city} onState={setState} onCity={setCity} />

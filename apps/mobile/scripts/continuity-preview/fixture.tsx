@@ -6,10 +6,11 @@ import seed from '../../src/cellar/bottle-catalog-seed.json';
 import { EMPTY_ONBOARDING } from '../../../../shared/mobile-onboarding';
 import { starterSuggestions } from '../../../../src/lib/onboarding-discovery';
 import { canonicalBottleKey } from '../../src/interactions/member-interactions';
+import type { DiscoveryRegion, LocalReport, SavedBottle } from '../../../../shared/local-discovery';
 
 const query = new URLSearchParams(location.search);
 let tier = query.get('tier') || 'barrel'; baseFixture.tier = tier;
-const paths: Record<string, string> = { welcome: '/(auth)/welcome', check: '/(app)/bottle-check', post: '/(app)/(tabs)/post', shelf: '/(app)/cellar/add', home: '/(app)/(tabs)', radar: '/(app)/(tabs)/radar', membership: '/(app)/account/membership', setup: '/(app)/setup', coverage: '/(app)/account/coverage', support: '/(app)/account/support', feedback: '/(app)/account/feedback', onboarding: '/(app)/onboarding', rewards: '/(app)/account/rewards', account: '/(app)/(tabs)/hq' };
+const paths: Record<string, string> = { welcome: '/(auth)/welcome', localPreview: '/(auth)/local-preview', firstRun: '/(app)/first-run', check: '/(app)/bottle-check', post: '/(app)/(tabs)/post', shelf: '/(app)/cellar/add', home: '/(app)/(tabs)', radar: '/(app)/(tabs)/radar', membership: '/(app)/account/membership', setup: '/(app)/setup', coverage: '/(app)/account/coverage', support: '/(app)/account/support', feedback: '/(app)/account/feedback', onboarding: '/(app)/onboarding', rewards: '/(app)/account/rewards', account: '/(app)/(tabs)/hq' };
 let route = { pathname: paths[query.get('screen') || 'home'] || paths.home, params: Object.fromEntries([...query].filter(([key]) => !['screen', 'tier'].includes(key))) };
 const history: typeof route[] = []; const listeners = new Set<() => void>();
 function emit() { listeners.forEach(listener => listener()); }
@@ -39,6 +40,10 @@ export const getItemAsync = async (key: string) => localStorage.getItem(key);
 export const setItemAsync = async (key: string, value: string) => localStorage.setItem(key, value);
 export const deleteItemAsync = async (key: string) => localStorage.removeItem(key);
 export const CryptoDigestAlgorithm = { SHA256: 'SHA-256' };
+export const requestForegroundPermissionsAsync = async () => ({ granted: false, status: 'denied' });
+export const getCurrentPositionAsync = async () => { throw new Error('Location is unavailable in the preview.'); };
+export const reverseGeocodeAsync = async () => [];
+export const Accuracy = { Balanced: 3 };
 export const randomUUID = () => crypto.randomUUID();
 export const getRandomBytes = (length: number) => crypto.getRandomValues(new Uint8Array(length));
 export const digestStringAsync = async (_algorithm: string, value: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))), byte => byte.toString(16).padStart(2, '0')).join('');
@@ -53,9 +58,20 @@ if (query.get('areas') === '40') {
   prefs.alertMode = 'anything_notable';
 }
 let draft = { ...EMPTY_ONBOARDING, displayName: 'Oak Street', homeState: query.get('homeState') || 'NC', step: Number(query.get('step') || 2), savedBottleIds: ['four-roses-single-barrel'] };
-let completed = query.get('screen') !== 'onboarding';
+let completed = !['onboarding', 'firstRun'].includes(query.get('screen') || '');
 const requests: any[] = [{ id: 'request-1', stateCode: 'NC', areaLabel: 'Raleigh', status: 'on_radar', memberUpdate: 'We are reviewing local stores.', updatedAt: '2026-10-16', storeName: null }];
 const postPayloads: any[] = [];
+const reportType = query.get('report');
+const localArea = { state: 'NC', city: reportType === 'quiet' ? 'Cary' : 'Raleigh' };
+let savedHunt: SavedBottle | null = reportType && query.get('screen') !== 'check' ? {
+  ...localArea, bottleId: 'makers-mark', bottle: owned[0].bottleName, savedAt: new Date(Date.now() - 86_400_000).toISOString(),
+} : null;
+function localReport(region: DiscoveryRegion): LocalReport | null {
+  if (!reportType || (reportType === 'quiet' && region.city)) return null;
+  const bottle = reportType === 'match' ? owned[0] : owned[1];
+  return { kind: 'inventory', bottleId: bottle.bottleId, bottle: bottle.bottleName, location: 'Downtown ABC · Raleigh',
+    source: 'Synthetic retailer report', reportedAt: new Date().toISOString(), price: 39.99, alertsAvailable: true };
+}
 const api: any = { ...useBaseApi(), accountIdentity: 'continuity-preview:session', pushAccountId: 'continuity-preview',
   getMemberProfile: async () => profileFixture({ homeState: draft.homeState, membership: { tier: tier as any, label: tier === 'standard' ? 'Barrel Proof' : tier, paid: tier !== 'free', ...(tier === 'standard' ? { grandfatheredRate: '$3' } : {}), hasBetaAccess: false }, feedAreas: { states: ['NC', 'VA'].map(code => ({ code, label: code === 'NC' ? 'North Carolina' : 'Virginia', areaLabel: 'City' as const, options: [{ value: code === 'NC' ? 'Raleigh' : 'Richmond', label: code === 'NC' ? 'Raleigh' : 'Richmond' }] })) } }),
   getMemberPreferences: async () => structuredClone(prefs),
@@ -67,9 +83,21 @@ const api: any = { ...useBaseApi(), accountIdentity: 'continuity-preview:session
     if (patch.notificationPreferences) Object.entries(patch.notificationPreferences).forEach(([key, value]) => { (prefs.notificationPreferences as any)[key] = Array.isArray(value) ? value : { ...(prefs.notificationPreferences as any)[key], ...(value as object) }; });
     return structuredClone(prefs);
   },
-  getMobileOnboardingStatus: async () => ({ completed, draft: structuredClone(draft) }),
+  getMobileOnboardingStatus: async () => ({ completed, draft: structuredClone(draft), ...(query.get('screen') === 'firstRun' ? { discovery: localArea, age21Affirmed: true } : {}) }),
   saveOnboardingDraft: async (value: any) => { draft = structuredClone(value); return { completed, draft }; },
-  completeMobileOnboarding: async (body: any) => { draft = body.draft; completed = body.action === 'complete'; return { completed }; },
+  completeMobileOnboarding: async (body: any) => { if (body.draft) draft = body.draft; completed = body.action === 'complete' || body.action === 'quick_start'; return { completed }; },
+  getLocalDiscovery: async (region: DiscoveryRegion) => ({ region, report: localReport(region) }),
+  getSavedHuntBottle: async () => ({ saved: savedHunt }),
+  saveHuntBottle: async (input: DiscoveryRegion & { bottleId: string; remove?: boolean }) => {
+    const bottle = seed.find(row => row.id === input.bottleId);
+    savedHunt = !input.remove && bottle ? {
+      state: input.state, city: input.city, bottleId: bottle.id, bottle: bottle.name, savedAt: new Date().toISOString(),
+    } : null;
+    return { saved: savedHunt };
+  },
+  getAlertPreview: async () => ({ status: 'unavailable', report: null }),
+  getConversionConfig: async () => ({ enabled: query.has('experiment'), radarOfferExperiment: query.has('experiment') }),
+  recordConversion: async () => ({ ok: true }),
   getOnboardingDiscovery: async () => ({ suggestions: starterSuggestions(seed.map(row => ({ ...row, tags: [] })), draft), signals: [], signalsUnavailable: false }),
   getBottleProfile: async (id: string) => { const row = seed.find(bottle => bottle.id === id)!; return { bottle: { id: row.id, name: row.name, producer: row.producer || '', category: 'bourbon', proof: row.proof || null, age: row.ageStatement || null, msrp: 40, rarity: { label: 'Allocated', tier: 'allocated', pending: false, reviewedAt: '2026-10-16' } } }; },
   getSignalAreaOptions: async (state: string) => [{ value: state === 'VA' ? 'Richmond' : 'Raleigh', label: state === 'VA' ? 'Richmond' : 'Raleigh' }],

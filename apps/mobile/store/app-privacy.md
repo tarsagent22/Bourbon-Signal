@@ -50,6 +50,14 @@ Unfinished Post and Add to My Shelf text forms are saved in account-scoped Secur
 5. Verify sandbox/TestFlight purchase, restore, offer eligibility, lifecycle transitions, push registration/revocation, photo denial/retry, support, and deletion behavior.
 6. Reconcile this inventory, public Privacy Policy, and App Store Connect answers. If observed collection exceeds this draft, disclose the observed behavior rather than preserving a narrower claim.
 
+## Radar offer measurement
+
+The experiment assigns the card or link using the existing random installation identifier. The exposure is a signed-in product interaction and uses the existing hashed identifier, account association, platform, event time, entry point, and coverage category. The entry point distinguishes the card from the link. Bottle, store, and city are outside the event payload.
+
+Before enabling `MOBILE_CONVERSION_ENABLED_PLATFORMS` for a platform, verify the published disclosures cover device/app identifiers and product interactions for analytics. In App Store Connect, verify Device ID and Product Interaction under Analytics and linked to identity. In Play Console, verify Device or other IDs and App interactions are marked collected for Analytics, retained beyond the request, with collection required when analytics is enabled. Cross-check the existing purposes and disclosures before editing either form.
+
+With approved disclosures visible, enable the applicable platform and set `MOBILE_RADAR_OFFER_EXPERIMENT=1` to compare the existing link with the visual card in areas with recent alert-eligible retailer reports. Verify the production growth configuration per platform and inspect the Radar offer experiment in Control Room after the first 14-day follow-up window.
+
 ## Automatic native screen diagnostics
 
 Signed-in React screen errors send only a locally hashed fingerprint, standard error category, platform, build/runtime/update IDs. The authenticated server associates the report with the account for deletion, caps ten distinct groups per account/hour and one hundred repeated occurrences per group, and removes groups older than thirty days through daily cleanup. Owner Control Room shows aggregate groups without account IDs. Raw messages/stacks, signed-out provider errors, native OS crashes and offline delivery are not covered. No third-party crash SDK was added. The published linked diagnostics inventory must reflect this implementation before submission.

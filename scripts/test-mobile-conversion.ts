@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import { discoveryRegion, readSavedBottle } from '../shared/local-discovery';
-import { parseMobileConversion } from '../shared/mobile-conversion';
+import { parseMobileConversion, radarOfferEntry } from '../shared/mobile-conversion';
 import { selectLocalReport } from '../src/lib/local-discovery';
 import { huntPreviewKey, isAlertPreviewMarket } from '../src/lib/one-alert-preview';
 import { claimHuntPreview, loadSavedHunt, saveHunt } from '../src/lib/mobile-saved-hunt';
@@ -129,4 +129,44 @@ test('funnel telemetry accepts only specific guest events and discards unneeded 
   assert.equal(isMobileConversionEnabled('ios', ''), false);
   assert.equal(isMobileConversionEnabled('android', 'ios, android'), true);
   assert.equal(isMobileConversionEnabled('web', 'web'), false);
+  const exposure = { ...payload, event: 'radar_offer_seen', entry: radarOfferEntry(payload.installation) };
+  assert.equal(exposure.entry, 'saved_bottle_card');
+  assert.equal(radarOfferEntry('f1d0896e-0379-4df2-bdbd-880ff7ac5ef5'), 'saved_bottle_link');
+  assert.equal(parseMobileConversion(exposure, true)?.entry, 'saved_bottle_card');
+  assert.equal(parseMobileConversion(exposure, false), null);
+  assert.equal(parseMobileConversion({ ...exposure, coverage: 'limited' }, true), null);
+  assert.equal(parseMobileConversion({ ...exposure, entry: 'saved_bottle_link' }, true), null);
+});
+
+test('Radar experiment counts the first arm, store-paid starts and complete guided alert setup', async t => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  for (const name of ['mobile-conversion', 'apple-membership', 'google-membership']) {
+    await db.exec(readFileSync(`src/lib/${name}-schema.sql`, 'utf8'));
+  }
+  await db.exec(`INSERT INTO mobile_conversion_events
+    (installation_hash,event,entry,platform,coverage,user_id,event_day,event_at) VALUES
+    ('a','radar_offer_seen','saved_bottle_card','ios','current','buyer','1970-01-01',now()-interval '20 days'),
+    ('b','radar_offer_seen','saved_bottle_link','android','current','buyer','1970-01-01',now()-interval '19 days'),
+    ('a','watch_ready','setup','ios','unknown','buyer','1970-01-01',now()-interval '18 days'),
+    ('a','push_ready','setup','ios','unknown','buyer','1970-01-01',now()-interval '17 days'),
+    ('c','radar_offer_seen','saved_bottle_link','ios','current','checkout-only','1970-01-01',now()-interval '21 days'),
+    ('c','checkout_started','saved_bottle_link','ios','current','checkout-only','1970-01-01',now()-interval '21 days'),
+    ('d','radar_offer_seen','saved_bottle_card','ios','current','immature','1970-01-01',now()-interval '3 days'),
+    ('e','radar_offer_seen','saved_bottle_link','ios','current','prior-member','1970-01-01',now()-interval '19 days'),
+    ('f','radar_offer_seen','saved_bottle_link','ios','current','incomplete','1970-01-01',now()-interval '21 days'),
+    ('f','push_ready','setup','ios','unknown','incomplete','1970-01-01',now()-interval '17 days');
+    INSERT INTO apple_memberships
+    (original_transaction_id,clerk_user_id,environment,product_id,entitlement_status,offer_state,ordered_event_at,status_priority)
+    SELECT id,id,'production','com.bourbonsignal.app.barrel.monthly','active','none',now(),1
+    FROM (VALUES ('buyer'),('prior-member'),('incomplete')) people(id);
+    INSERT INTO apple_membership_events
+    (provider_event_id,clerk_user_id,original_transaction_id,environment,product_id,entitlement_status,expires_at,offer_state,ordered_event_at,received_at)
+    SELECT id,id,id,'production','com.bourbonsignal.app.barrel.monthly','active',now()+interval '3 days','none',now()-age,now()
+    FROM (VALUES ('buyer',interval '19 days'),('prior-member',interval '22 days'),('incomplete',interval '18 days')) people(id,age);`);
+  const result = await readMobileConversion({ query: async text => ({ rows: (await db.query<Record<string, unknown>>(text)).rows }) });
+  assert.deepEqual(result.offerExperiment, [
+    { platform: 'ios', variant: 'Visual card', exposed: 1, paid: 1, setup: 1 },
+    { platform: 'ios', variant: 'Text link', exposed: 2, paid: 1, setup: 0 },
+  ]);
 });

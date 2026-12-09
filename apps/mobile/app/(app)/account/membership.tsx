@@ -146,7 +146,10 @@ export default function MembershipScreen() {
         <Text style={styles.subtitle}>{founder ? "Thank you for being here from the start." : "Get alerts when bottles you love show up in your area. Let Bourbon Signal do the heavy lifting."}</Text>
         {!founder && !isWelcome && currentTier ? <Text style={styles.current}>YOUR MEMBERSHIP · {currentTier === "standard" ? "Barrel Proof" : MEMBERSHIP_PLANS.find(p => p.tier === currentTier)?.name}</Text> : null}
         {pendingBottle && profile.membership.paid ? <Text style={styles.subtitle}>Your membership includes alerts. Continue to confirm this watch.</Text> : null}
-        {region && !profile.membership.paid && result?.report ? <LocalReportCard report={result.report} /> : null}
+        {region && !profile.membership.paid && result?.report ? <View>
+          {pendingBottle && result.report.bottleId !== routeText(watchBottleId) ? <Text style={styles.subtitle}>Another recent report in your area</Text> : null}
+          <LocalReportCard report={result.report} />
+        </View> : null}
         {region && !profile.membership.paid && coverage === 'limited' ? <Text style={styles.subtitle}>Recent retailer alert coverage is limited in {regionLabel(region)}.</Text> : null}
       </View> : null}
       {loading && !profile ? <ActivityIndicator accessibilityLabel="Loading membership" color={colors.accent} /> : null}

@@ -7,7 +7,11 @@ const headers = { 'Cache-Control': 'private, no-store' };
 const guestBuckets = new Map<string, { expiresAt: number; count: number }>();
 export function GET(request: Request) {
   const platform = new URL(request.url).searchParams.get('platform');
-  return Response.json({ enabled: isMobileConversionEnabled(platform) }, { headers });
+  const enabled = isMobileConversionEnabled(platform);
+  return Response.json({ enabled, radarOfferExperiment: enabled && radarOfferExperimentEnabled() }, { headers });
+}
+function radarOfferExperimentEnabled() {
+  return process.env.MOBILE_RADAR_OFFER_EXPERIMENT === '1';
 }
 function guestBudget(request: Request) {
   // This IP is set by the production deployment edge. It is used only for a
@@ -30,7 +34,9 @@ export async function POST(request: Request) {
   try { data = JSON.parse(raw); } catch { return Response.json({ ok: false }, { status: 400, headers }); }
   const event = parseMobileConversion(data, Boolean(userId));
   if (!event) return Response.json({ ok: false }, { status: 400, headers });
-  if (!isMobileConversionEnabled(event.platform)) return Response.json({ ok: true }, { headers });
+  if (!isMobileConversionEnabled(event.platform) || (event.event === 'radar_offer_seen' && !radarOfferExperimentEnabled())) {
+    return Response.json({ ok: true }, { headers });
+  }
   if (!userId && !guestBudget(request)) return Response.json({ ok: false }, { status: 429, headers });
   try {
     if (userId) {

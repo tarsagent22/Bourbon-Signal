@@ -5,7 +5,7 @@ import { discoveryRegion, type DiscoveryRegion } from '../../../../shared/local-
 import type { MobileOnboardingStatusResponse } from '../../src/api/types';
 import { useConversionTracking } from '../../src/activity/useConversionTracking';
 import { useMobileApi } from '../../src/hooks/useMobileApi';
-import { LocalReportCard, RegionFields, regionLabel, useLocalReport } from '../../src/onboarding/LocalPreview';
+import { LocalReportCard, RegionFields, StatewideReport, regionLabel, useLocalReport } from '../../src/onboarding/LocalPreview';
 import { OnboardingButton, OnboardingFrame, s } from '../../src/onboarding/OnboardingUI';
 
 export default function FirstRunScreen() {
@@ -78,11 +78,13 @@ export default function FirstRunScreen() {
       <OnboardingButton label="Continue" disabled={!chosen} onPress={() => { if (chosen) setRegion(chosen); }} />
     </> : null}
     {status && affirmed && region ? <>
+      {!result ? <Text accessibilityLiveRegion="polite" style={s.copy}>Checking recent reports…</Text> : null}
       {result?.report ? <LocalReportCard report={result.report} /> : null}
       {result?.failed ? <OnboardingButton secondary label="Retry reports" onPress={retry} /> : null}
-      {result && !result.failed && !result.report ? <Text style={s.copy}>There’s no recent public report for this area. Try Bottle Check or browse the community.</Text> : null}
+      {result && !result.failed && !result.report ? <Text style={s.copy}>No recent reports here. You can still look up a bottle and see price references when available.</Text> : null}
       {watchId && carried?.intent !== 'check' ? <OnboardingButton label={priorWatch ? `Save ${watchName}` : 'Save this bottle'} busy={saving} onPress={() => void finish('watch')} /> : null}
-      <OnboardingButton label="Check a bottle" secondary={Boolean(watchId) && carried?.intent !== 'check'} disabled={saving} onPress={() => void finish('check')} />
+      <OnboardingButton label="Try Bottle Check" secondary={Boolean(watchId) && carried?.intent !== 'check'} disabled={saving} onPress={() => void finish('check')} />
+      {region.city && result && !result.failed && !result.report ? <StatewideReport key={region.state + region.city} state={region.state} /> : null}
       <OnboardingButton label="Browse Bourbon Signal" secondary disabled={saving} onPress={() => void finish('browse')} />
     </> : null}
   </OnboardingFrame>;

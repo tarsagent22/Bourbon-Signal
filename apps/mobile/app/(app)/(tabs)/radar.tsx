@@ -1,5 +1,5 @@
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { useConversionTracking } from "../../../src/activity/useConversionTracking";
+import { useConversionTracking, useRadarOfferEntry } from "../../../src/activity/useConversionTracking";
 import { discoveryRegion, type SavedBottle } from '../../../../../shared/local-discovery';
 import { LocalReportCard, RegionFields, regionLabel, useLocalReport } from '../../../src/onboarding/LocalPreview';
 import { groupRadarReports } from "../../../src/radar/alert-location";
@@ -26,6 +26,7 @@ import { colors, typeScale, fonts, layout, typography } from "../../../src/theme
 
 import { partitionRadarAlerts, radarLocationSummary, radarSetupNeeded, radarSetupStatus } from "../../../src/radar/radar-presentation";
 import { RadarAlertRow } from "../../../src/radar/RadarAlertRow";
+import { SavedBottleOffer } from '../../../src/radar/SavedBottleOffer';
 import { coverageContext, routeText, supportContext } from '../../../src/continuity/bottle-handoff';
 import { MutedBottles, type MuteBottle } from "../../../src/radar/MutedBottles";
 
@@ -289,7 +290,7 @@ export default function RadarScreen() {
       <View style={styles.flex}><Text style={styles.listTitle}>Watching areas</Text><Text style={styles.muted}>{radarLocationSummary(preferences)}</Text></View>
       <Text style={styles.textAction}>Edit</Text><MaterialCommunityIcons name="chevron-right" size={17} color={colors.accent} />
     </Pressable> : null}
-    {view === "settings" ? <View style={styles.setupSummary}><View style={styles.signalMarker} /><View style={styles.flex}><Text style={styles.cardTitle}>{setupStatus.title}</Text><Text style={styles.muted}>{setupStatus.detail}</Text></View></View> : null}
+    {view === "settings" && preferences.entitlements?.alertAreaLimit !== 0 ? <View style={styles.setupSummary}><View style={styles.signalMarker} /><View style={styles.flex}><Text style={styles.cardTitle}>{setupStatus.title}</Text><Text style={styles.muted}>{setupStatus.detail}</Text></View></View> : null}
     {view === "matches" && pushReadiness === "Setup needed" ? <View style={styles.compactNotice}>
       <Text style={[styles.noticeText, styles.flex]}>Push notifications need attention</Text>
       <TextAction label="FIX" onPress={() => { setFocusNotifications(true); setView("settings"); screenScroll.current?.scrollTo({ y: 0, animated: false }); }} />
@@ -424,7 +425,17 @@ function FreeSavedBottle({ catalog, query, onQuery, state, city }: {
   const pendingId = typeof params.saveBottleId === 'string' ? params.saveBottleId : '';
   const pendingName = catalog.find(bottle => bottle.id === pendingId)?.name;
   const regionChanged = Boolean(saved && region && (saved.state !== region.state || saved.city !== region.city));
-  const { result } = useLocalReport(saved?.state || '', saved?.city);
+  const { result, retry: retryLocalReport } = useLocalReport(saved?.state || '', saved?.city);
+  const claimedReport = saved && preview?.status === 'shown' && preview.report?.alertsAvailable && preview.report.bottleId === saved.bottleId
+    && Date.parse(preview.report.reportedAt) > Date.parse(saved.savedAt) ? preview.report : null;
+  const canOfferAlerts = Boolean(claimedReport || result?.report?.alertsAvailable);
+  const matchingReport = claimedReport || (result?.report?.alertsAvailable && result.report.bottleId === saved?.bottleId ? result.report : null);
+  const offerEntry = useRadarOfferEntry(canOfferAlerts);
+  useFocusEffect(useCallback(() => {
+    if (canOfferAlerts && (offerEntry === 'saved_bottle_card' || offerEntry === 'saved_bottle_link')) {
+      track('radar_offer_seen', { entry: offerEntry, coverage: 'current' });
+    }
+  }, [canOfferAlerts, offerEntry, track]));
   useEffect(() => {
     let active = true;
     const requestRevision = revision.current;
@@ -434,25 +445,37 @@ function FreeSavedBottle({ catalog, query, onQuery, state, city }: {
   }, [api]);
   useFocusEffect(useCallback(() => {
     let active = true;
-    setPreview(null);
-    if (saved) void api.getAlertPreview().then(response => { if (active) setPreview(response); }).catch(() => {});
+    const requestRevision = revision.current;
+    if (saved) void api.getAlertPreview().then(response => {
+      if (active && requestRevision === revision.current) setPreview(response);
+    }).catch(() => {});
     return () => { active = false; };
   }, [api, saved]));
   async function showPreview() {
     if (previewBusy) return;
+    const requestRevision = revision.current;
     setPreviewBusy(true); setError('');
     try {
       const next = await api.getAlertPreview(true);
+      if (requestRevision !== revision.current) return;
       setPreview(next);
       if (next.status === 'shown' && next.report) track('preview_report_opened', { entry: 'saved_bottle', coverage: 'current' });
     } catch { setError('Your preview couldn’t load. Try again.'); }
     finally { setPreviewBusy(false); }
+  }
+  function openMembership() {
+    if (!saved || !offerEntry || !canOfferAlerts) return;
+    router.push({
+      pathname: '/(app)/account/membership',
+      params: { watchBottle: saved.bottle, watchBottleId: saved.bottleId, state: saved.state, city: saved.city, entry: offerEntry },
+    });
   }
   async function save(id?: string) {
     if (busy || (id && !region)) return;
     revision.current++; setBusy(true); setError('');
     try {
       const result = await api.saveHuntBottle(id && region ? { ...region, bottleId: id } : { remove: true });
+      setPreview(null);
       setSaved(result.saved);
       if (result.saved) track('bottle_saved', { entry: pendingId ? 'first_run' : 'radar' });
       if (pendingId) router.setParams({ saveBottleId: '', state: '', city: '' });
@@ -463,15 +486,26 @@ function FreeSavedBottle({ catalog, query, onQuery, state, city }: {
     <SectionTitle>Saved bottle</SectionTitle>
     <Text style={styles.muted}>Keep one bottle handy on Free. You can change it whenever you like.</Text>
     {saved ? <MemberCard>
-      <Text style={styles.listTitle}>{saved.bottle}</Text>
-      <Text style={styles.muted}>{regionLabel(saved)}</Text>
+      <View style={styles.compactRow}>
+        <CellarBottleArtwork bottle={{ bottleId: saved.bottleId, bottleName: saved.bottle }} size="list" hidePlaceholderLabel />
+        <View style={styles.flex}>
+          <Text style={styles.listTitle}>{saved.bottle}</Text>
+          <Text style={styles.muted}>{regionLabel(saved)}</Text>
+        </View>
+      </View>
       {preview?.status === 'ready' ? <TextAction label="See one matching report free" disabled={previewBusy} onPress={() => void showPreview()} /> : null}
-      {preview?.status === 'shown' && preview.report ? <LocalReportCard report={preview.report} /> : null}
       {preview?.status === 'waiting' ? <Text style={styles.muted}>Check back for your first matching report preview.</Text> : null}
-      {result?.report?.alertsAvailable ? <TextAction label="Get alerts for this bottle →" onPress={() => router.push({
-        pathname: '/(app)/account/membership',
-        params: { watchBottle: saved.bottle, watchBottleId: saved.bottleId, state: saved.state, city: saved.city, entry: 'saved_bottle' },
-      })} /> : result && !result.failed ? <Text style={styles.muted}>Recent retailer alert coverage is limited in this area.</Text> : null}
+      {canOfferAlerts && offerEntry === 'saved_bottle_link' ? <>
+        {claimedReport ? <LocalReportCard report={claimedReport} /> : null}
+        <TextAction label="Get alerts for this bottle →" disabled={busy || previewBusy} onPress={openMembership} />
+      </> : canOfferAlerts && offerEntry ? <SavedBottleOffer saved={saved} report={matchingReport} disabled={busy || previewBusy} onUpgrade={openMembership} />
+        : !canOfferAlerts ? <>
+        {result?.failed ? <TextAction label="Retry coverage check" onPress={retryLocalReport} /> : result ? <>
+          <Text style={styles.muted}>Recent retailer alert coverage is limited in this area. Your bottle stays saved.</Text>
+          <TextAction label="Try Bottle Check" onPress={() => router.push({ pathname: '/(app)/bottle-check', params: { state: saved.state, area: saved.city } })} />
+          <TextAction label="Request coverage" onPress={() => router.push({ pathname: '/(app)/account/coverage', params: coverageContext({ state: saved.state, area: saved.city }) })} />
+        </> : null}
+      </> : null}
       <TextAction label="Remove saved bottle" quiet disabled={busy || previewBusy} onPress={() => void save()} />
     </MemberCard> : null}
     {pendingId && (pendingId !== saved?.bottleId || regionChanged) ? <TextAction disabled={!region || busy || editingArea}
