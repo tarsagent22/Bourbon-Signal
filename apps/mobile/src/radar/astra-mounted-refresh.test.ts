@@ -17,6 +17,7 @@ test('Radar retains preferences and refreshes push status when alerts fail indep
   };
   const module = loadWithMocks('app/(app)/(tabs)/radar.tsx', {
     '../../../src/onboarding/LocalPreview': {},
+    '../../../src/radar/SavedBottleOffer': { SavedBottleOffer: 'SavedBottleOffer' },
     '@expo/vector-icons/MaterialCommunityIcons': { default: 'MaterialCommunityIcons' },
     '../../../src/components/PreferenceSwitch': { PreferenceSwitch: 'PreferenceSwitch' },
     '../../../src/radar/RadarAlertRow': { RadarAlertRow: 'RadarAlertRow' },
@@ -48,6 +49,7 @@ test('M07: a second push refreshes mounted Radar and an older reply cannot overw
     getMemberAlerts: ({ fresh }: any) => { assert.equal(fresh, completions.length > 0); return new Promise(resolve => completions.push(resolve)); }, getPushDeviceStatus: async () => ({ enabled: false }) };
   const module = loadWithMocks('app/(app)/(tabs)/radar.tsx', {
     '../../../src/onboarding/LocalPreview': {},
+    '../../../src/radar/SavedBottleOffer': { SavedBottleOffer: 'SavedBottleOffer' },
     '@expo/vector-icons/MaterialCommunityIcons': { default: 'MaterialCommunityIcons' },
     '../../../src/components/PreferenceSwitch': { PreferenceSwitch: 'PreferenceSwitch' },
     '../../../src/radar/RadarAlertRow': { RadarAlertRow: 'RadarAlertRow' },

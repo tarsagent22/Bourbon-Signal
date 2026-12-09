@@ -42,6 +42,7 @@ test('M13: mounted Radar exposes push and sightings without retired channels', (
     '@expo/vector-icons/MaterialCommunityIcons': { default: 'MaterialCommunityIcons' },
     '../../../src/components/PreferenceSwitch': { PreferenceSwitch: ({ label, ...props }: any) => React.createElement('Switch', { accessibilityLabel: label, ...props }) },
     '../../../src/radar/RadarAlertRow': { RadarAlertRow: 'RadarAlertRow' },
+    '../../../src/radar/SavedBottleOffer': { SavedBottleOffer: 'SavedBottleOffer' },
     '../../../src/radar/MutedBottles': { MutedBottles: 'MutedBottles' },
     'react-native': native, 'expo-router': { useLocalSearchParams: () => ({}), useRouter: () => ({ push() {} }) },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({}), SafeAreaView: 'SafeAreaView' },
