@@ -138,7 +138,7 @@ export const FLORIDA_ABC_DIRECTORY_QUERIES = Object.freeze(['Pensacola', 'West P
 export const FLORIDA_ABC_DIRECTORY_URLS = Object.freeze(FLORIDA_ABC_DIRECTORY_QUERIES.map((query) => `https://abc.irishtitan.cloud/api/retail-locations?search=${encodeURIComponent(query)}&radius=1000`));
 
 
-export const FLORIDA_ABC_STORE_REGISTRY_SHA256 = '05626564508e12b8826669a671fb7265df1de604aa09cc659ccf3914576997dd';
+export const FLORIDA_ABC_STORE_REGISTRY_SHA256 = '9a880e8375108e5618566a7c8840ecbccf3d0d61e73d8682ced235522da20b38';
 
 function canonicalAbcRegistryRows(rows) {
   if (!Array.isArray(rows)) return [];

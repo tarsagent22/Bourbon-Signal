@@ -15,6 +15,7 @@ const fail=reason=>{throw Object.assign(Error(reason),{code:reason});};
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const pathOf=run=>String(run?.path||'').split('@')[0];
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const PRODUCER_COMPLETION_POLL={attempts:25,intervalMs:30000};
 
 export function trustedRun(run,target,currentSha,{success=true}={}){
  return id(run?.id)&&run.workflow_id===target.id&&pathOf(run)===target.path&&run.head_branch==='main'
@@ -123,12 +124,12 @@ export async function receiptArtifact(api,run,name,file){
  const bytes=await api.download(repoPath(`actions/artifacts/${a.id}/zip`));if('sha256:'+sha(bytes)!==a.digest)fail('receipt_zip_digest_mismatch');
  return readSmallZip(bytes,file);
 }
-async function completedIssuer(api,runId,workflow,currentSha,{attempts=6}={}){
+async function completedIssuer(api,runId,workflow,currentSha,{attempts=6,intervalMs=2000,wait=delay}={}){
  for(let i=0;i<attempts;i++){
   const run=await api.get(repoPath(`actions/runs/${runId}`));
   if(trustedRun(run,workflow,currentSha))return run;
   if(!trustedRun(run,workflow,currentSha,{success:false})||!ACTIVE.includes(run.status))break;
-  if(i+1<attempts)await delay(2000);
+  if(i+1<attempts)await wait(intervalMs);
  }
  fail('untrusted_or_incomplete_receipt_issuer');
 }
@@ -143,7 +144,7 @@ async function verifiedLineage(api,source,relay,currentSha){
   &&same(receipt.inputs,{...DEFAULT_INPUTS,incident_key:`continuation-v1-${issuer.id}-${match[2]}`});
 }
 
-export async function snapshot({api,event,eventName,env,mode,nowMs=null}){
+export async function snapshot({api,event,eventName,env,mode,nowMs=null,waitForProducer=delay}){
  const enabled=mode==='production'?env.CONTINUATION_ENABLED:env.CONTINUATION_SMOKE_ENABLED;
  if(enabled!=='1'||env.CONTINUATION_MAINTENANCE!=='0')return{mode,repository:env.GITHUB_REPOSITORY,branch:'main',attempt:Number(env.GITHUB_RUN_ATTEMPT),enabled,maintenance:env.CONTINUATION_MAINTENANCE};
  if(env.GITHUB_REPOSITORY!==REPOSITORY||env.GITHUB_REF!=='refs/heads/main'||Number(env.GITHUB_RUN_ATTEMPT)!==1
@@ -153,10 +154,10 @@ export async function snapshot({api,event,eventName,env,mode,nowMs=null}){
  const target=mode==='production'?await api.get(repoPath('actions/workflows/311991230')):await api.get(repoPath('actions/workflows/refresh-continuation-smoke.yml'));
  const sourceId=eventName==='workflow_dispatch'?event.inputs?.accepted_run_id:event.workflow_run?.id;
  if(!id(sourceId))fail('missing_producer_run');
- // A token-dispatched producer can finish its last job just after its relay
- // starts. Wait for success before reading any producer evidence.
+ // A producer can finish publication and dispatch its relay before GitHub
+ // finishes processing the run. Require success before reading its receipt.
  const explicitHandoff=eventName==='workflow_dispatch'&&event.sender?.login==='github-actions[bot]';
- const source=explicitHandoff?await completedIssuer(api,sourceId,target,currentSha,{attempts:20})
+ const source=explicitHandoff?await completedIssuer(api,sourceId,target,currentSha,{...PRODUCER_COMPLETION_POLL,wait:waitForProducer})
   :await api.get(repoPath(`actions/runs/${sourceId}`));
  if(eventName==='workflow_run'&&(event.action!=='completed'||event.repository?.full_name!==REPOSITORY||event.workflow_run?.workflow_id!==target.id))fail('untrusted_trigger_payload');
  let marker,verified=false;

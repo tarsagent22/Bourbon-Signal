@@ -1,6 +1,6 @@
 {
   "contractVersion": "bourbon-signal/florida-abc-store-registry@1",
-  "sha256": "05626564508e12b8826669a671fb7265df1de604aa09cc659ccf3914576997dd",
+  "sha256": "9a880e8375108e5618566a7c8840ecbccf3d0d61e73d8682ced235522da20b38",
   "stores": [
     {"storeCode":"3","name":"ABC #003 - OBT","address":"5895 S. ORANGE BLSM TRAIL","city":"ORLANDO","state":"FL","zip":"32839","lat":"28.473170","lng":"-81.396120","active":true},
     {"storeCode":"4","name":"ABC #004 - Lake Buena Vista","address":"11951 SO. APOPKA-VINELAND RD","city":"ORLANDO","state":"FL","zip":"32836","lat":"28.391720","lng":"-81.505500","active":true},
@@ -69,7 +69,7 @@
     {"storeCode":"131","name":"ABC #131 - Deland","address":"1400 S. WOODLAND BLVD.","city":"DELAND","state":"FL","zip":"32720","lat":"29.004190","lng":"-81.303270","active":true},
     {"storeCode":"132","name":"ABC #132 - Gandy Blvd","address":"3110 W GANDY BLVD","city":"TAMPA","state":"FL","zip":"33611","lat":"27.893350","lng":"-82.495300","active":true},
     {"storeCode":"133","name":"ABC #133 - St. Cloud","address":"3555 13TH STREET","city":"ST CLOUD","state":"FL","zip":"34769","lat":"28.248091","lng":"-81.309918","active":true},
-    {"storeCode":"134","name":"ABC #134 - Loop","address":"3300 N JOHN YOUNG PKWY","city":"KISSIMMEE","state":"FL","zip":"34741","lat":"28.347472","lng":"-81.420373","active":true},
+    {"storeCode":"134","name":"ABC #134 - Loop (Superstore)","address":"641 CENTERVIEW BLVD","city":"KISSIMMEE","state":"FL","zip":"34741","lat":"28.347472","lng":"-81.420373","active":true},
     {"storeCode":"136","name":"ABC #136 - Altamonte Springs","address":"776 W STATE ROAD 436","city":"ALTAMONTE SPRINGS","state":"FL","zip":"32714","lat":"28.664270","lng":"-81.414280","active":true},
     {"storeCode":"137","name":"ABC #137 - Lake Mary","address":"980 RINEHART RD","city":"LAKE MARY","state":"FL","zip":"32746","lat":"28.785610","lng":"-81.347650","active":true},
     {"storeCode":"138","name":"ABC #138 - Wesley Chapel","address":"1845 BRUCE B DOWNS BLVD.","city":"WESLEY CHAPEL","state":"FL","zip":"33544","lat":"28.184120","lng":"-82.354450","active":true},

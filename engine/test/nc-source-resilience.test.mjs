@@ -36,6 +36,26 @@ test('cold discovery fills unused slots with unique public route guesses',()=>{
   assert.ok(plan.urls.includes(`${root}wp-json/wp/v2/posts`));
 });
 
+test('Concord uses the official announcements page and purges the retired lottery route', async () => {
+  const website = 'https://concordabcboard.com/';
+  const retired = `${website}preparing-for-bourbon-lottery/`;
+  const announcements = `${website}announcements`;
+  const previous = { routes: { [ncRouteKey(retired)]: { url: retired, kind: 'pinned', consecutiveFailures: 12 } } };
+  const requested = [];
+  const reports = await discoverBoardPages({ boardName: 'Concord ABC Board', website }, {
+    previous,
+    fetchPage: async url => {
+      requested.push(url);
+      const text = url === website ? '<a href="/preparing-for-bourbon-lottery/?old=1">Bourbon lottery</a>' : 'Lottery announcements';
+      return { ok: true, status: 200, url, text, contentType: 'text/html' };
+    },
+  });
+  assert.ok(reports.some(report => report.url === announcements && report.ok));
+  assert.ok(!requested.some(url => url.includes('preparing-for-bourbon-lottery')));
+  assert.ok(!Object.values(reports.registry.routes).some(route => route.url.includes('preparing-for-bourbon-lottery')));
+  assert.equal(reports.registry.routes[ncRouteKey(announcements)].kind, 'pinned');
+});
+
 test('NC discovery fetches real homepage links and records HTTP failures including empty bodies',async()=>{
   const requests=[];
   const reports=await discoverBoardPages({boardName:'Test ABC Board',website:root},{fetchPage:async url=>{
