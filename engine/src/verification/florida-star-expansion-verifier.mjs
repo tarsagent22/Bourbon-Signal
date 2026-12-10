@@ -22,11 +22,15 @@ function normalizedPremise(value) {
 }
 
 function reviewedBaselinePremise(premise) {
-  // The frozen baseline remains intact. ABC's official directory corrected
-  // only store 199's ZIP on 2026-10-15; all other identity fields are unchanged.
+  // Reconcile reviewed directory changes against the frozen historical baseline.
   if (premise.storeId === 'abc-fine-wine-spirits:199'
     && premise.address === '5052 BAYOU BOULEVARD, PENSACOLA, FL 32503') {
     return FLORIDA_ABC_STORES.find(store => store.storeNumber === '199').address;
+  }
+  // ABC moved store 134 on 2026-12-03 and kept its store code.
+  if (premise.storeId === 'abc-fine-wine-spirits:134'
+    && premise.address === '3300 N JOHN YOUNG PKWY, KISSIMMEE, FL 34741') {
+    return FLORIDA_ABC_STORES.find(store => store.storeNumber === '134').address;
   }
   return premise.address;
 }
@@ -78,7 +82,12 @@ export function verifyFloridaStarExpansionArtifact({ state, baseline, now = Date
   assert(![...starStoreIds].some((storeId) => baselineIdSet.has(storeId)), 'Star Liquors registry overlaps a baseline store ID.');
   const baselineAddressSet = new Set(baselinePremises.map((premise) => normalizedPremise(premise.address)));
   assert(baselineAddressSet.size === FLORIDA_STAR_EXPANSION_BASELINE_STORE_COUNT, 'Immutable Florida baseline contains duplicate physical premises.');
-  assert(!starStores.some((store) => baselineAddressSet.has(normalizedPremise(store.address))), 'Star Liquors registry overlaps a baseline physical premise.');
+  const reviewedAddressSet = new Set(baselinePremiseByStoreId.values());
+  assert(reviewedAddressSet.size === FLORIDA_STAR_EXPANSION_BASELINE_STORE_COUNT, 'Reviewed Florida baseline contains duplicate physical premises.');
+  assert(!starStores.some((store) => {
+    const address = normalizedPremise(store.address);
+    return baselineAddressSet.has(address) || reviewedAddressSet.has(address);
+  }), 'Star Liquors registry overlaps a baseline physical premise.');
 
   assert(state?.state === 'FL' && state?.status === 'useful' && state?.stale !== true, `Expected a fresh useful Florida state report; got state=${state?.state}, status=${state?.status}, stale=${state?.stale}.`);
   const inventorySignals = (state.signals || []).filter((signal) => freshLiveSignal(signal, nowMs, maximumAgeMs) && isFloridaRetailerInventory(signal));

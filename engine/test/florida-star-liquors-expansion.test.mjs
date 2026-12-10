@@ -132,7 +132,15 @@ test('production verifier requires at least 20 Star stores and preserves all 180
   assert.equal(FLORIDA_STAR_EXPANSION_MINIMUM_NET_NEW_STORES, 20, 'Star expansion remains positive-inventory-only at its frozen target');
   const policyFixture = JSON.parse(readFileSync(new URL('./fixtures/florida-star-baseline-policy-signals.json', import.meta.url), 'utf8'));
   assert.equal(policyFixture.contractVersion, 'bourbon-signal/florida-star-baseline-policy-signals@1');
-  const retained = policyFixture.signals.map((signal) => ({ ...signal, observedAt }));
+  const relocatedStoreId = 'abc-fine-wine-spirits:134';
+  const previousPremise = policyFixture.signals.find((signal) => signal.storeId === relocatedStoreId);
+  const retained = policyFixture.signals.map((signal) => signal.storeId === relocatedStoreId ? {
+    ...signal,
+    observedAt,
+    storeName: 'ABC #134 - Loop (Superstore)',
+    storeAddress: '641 CENTERVIEW BLVD, KISSIMMEE, FL 34741',
+    raw: { ...signal.raw, officialAddress: '641 CENTERVIEW BLVD' },
+  } : { ...signal, observedAt });
   assert.deepEqual(retained.map((signal) => signal.storeId).sort(), [...baseline.inventoryStoreIds].sort());
   assert.ok(retained.every(isFloridaRetailerInventory));
   const star = [...FLORIDA_STAR_LIQUORS_SOURCE.merchants.values()].map(starSignal);
@@ -158,6 +166,15 @@ test('production verifier requires at least 20 Star stores and preserves all 180
   assert.equal(summary.netNewStores, 24);
   assert.equal(summary.starStores, 24);
   assert.equal(summary.removedStores, 0);
+
+  const retainedAtPreviousPremise = retained.map((signal) => signal.storeId === relocatedStoreId
+    ? { ...previousPremise, observedAt }
+    : signal);
+  assert.throws(() => verifyFloridaStarExpansionArtifact({
+    state: { ...state, signals: [...retainedAtPreviousPremise, ...star] },
+    baseline,
+    now: Date.now(),
+  }), /removed 1 immutable baseline store/i);
 
   const tamperedPremise = structuredClone(baseline);
   tamperedPremise.inventoryPremises[0].address = '999 Tampered Way, Orlando, FL 32801';
