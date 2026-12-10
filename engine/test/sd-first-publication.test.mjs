@@ -183,6 +183,20 @@ test('South Dakota production denial persists before response and blocks the exa
   assert.equal(calls,1,'denied storefront is not retried');
 });
 
+test('production refresh restores the South Dakota incident journal and saves it after failed runs', async () => {
+  const workflow = await readFile(new URL('../../.github/workflows/refresh-feed.yml', import.meta.url), 'utf8');
+  const steps = workflow.split(/^      - name: /m);
+  const restore = steps.find(step => step.startsWith('Restore South Dakota pickup incident journal'));
+  const save = steps.find(step => step.startsWith('Save South Dakota pickup incident journal'));
+  for (const step of [restore, save]) {
+    assert.match(step, /path: engine\/out\/source-incidents\/south-dakota\/state\.json/);
+    assert.match(step, /key: inventory-south-dakota-incidents-/);
+  }
+  assert.match(restore, /uses: actions\/cache\/restore@v4/);
+  assert.match(save, /if: always\(\)/);
+  assert.match(save, /uses: actions\/cache\/save@v4/);
+});
+
 test('South Dakota keeps runtime config and immutable semantic manifest hashes independent',()=>{
   const {lifecycleConfig,manifest}=syntheticPromotion();
   assert.notEqual(southDakotaProductionConfigHash(),southDakotaSemanticManifestHash(manifest));
