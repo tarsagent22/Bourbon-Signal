@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import { updateStateRunMetric, selectScheduledStates, inventoryStateCadenceMs, prioritizeScheduledStateRuns } from '../src/optimization/state-run-plan.mjs';
 import { legacyPrecisionRuntimeOptions } from '../src/collectors/precision-probes.mjs';
+import { stateTimeoutMs } from '../src/run.mjs';
 
 test('all inventory states stay due at the collection cadence even after unchanged or failed passes', () => {
   const states = ['AZ', 'CA', 'CO', 'FL', 'GA', 'ID', 'IL', 'IN', 'MS', 'NC', 'NV', 'NY', 'OH', 'PA', 'SC', 'TN', 'TX', 'VA'];
@@ -34,6 +35,17 @@ test('expanded Texas collector has one bounded attempt within its parent state e
   assert.equal(options.timeoutMs, 600_000);
   assert.equal(options.maxAttempts, 1);
   assert.equal(options.maxCadenceMs, 1_800_000);
+});
+
+test('Idaho and North Carolina each get a longer single pass inside the state deadline', () => {
+  for (const [id, timeoutMs] of [['ID', 180_000], ['NC', 300_000]]) {
+    const options = legacyPrecisionRuntimeOptions(id, {}, {});
+    assert.equal(options.timeoutMs, timeoutMs);
+    assert.equal(options.maxAttempts, 1);
+    assert.ok(stateTimeoutMs({ id }) - options.timeoutMs >= 60_000);
+  }
+  assert.equal(legacyPrecisionRuntimeOptions('UT', {}, {}).timeoutMs, 120_000);
+  assert.equal(legacyPrecisionRuntimeOptions('UT', {}, {}).maxAttempts, 2);
 });
 
 test('state runtime metrics prefer the current worker attempt envelope over retained report timestamps', () => {
