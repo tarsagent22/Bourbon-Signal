@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { idahoSafeBottleMatch } from '../src/collectors/precision-probes.mjs';
+import { collectPrecisionProbes, idahoSafeBottleMatch } from '../src/collectors/precision-probes.mjs';
 import { BourbonBible } from '../src/core/bible.mjs';
 
 test('Idaho safely repairs live product-title variants back to the intended bottle identities', async () => {
@@ -27,4 +27,32 @@ test('Idaho repair logic still fails closed on unsafe or unresolved bottle names
   const bible = await BourbonBible.load();
   assert.equal(idahoSafeBottleMatch('Four Roses Single Barrel', bible).record, null);
   assert.equal(idahoSafeBottleMatch('Weller Millennium Blend Straight Whiskey', bible).record, null);
+});
+
+test('Idaho precision cancellation stops a pending availability request and the remaining locations', { timeout: 5_000 }, async (t) => {
+  const config = { id: 'ID', label: 'Idaho', sources: [] };
+  const product = '<a class="product-loop-item" href="/?nabca=18026"><h3 class="product-title">Buffalo Trace Kentucky Straight Bourbon Barrel Select (Psb)</h3></a>';
+  const controller = new AbortController();
+  const availabilityRequests = [];
+  let beginAvailability;
+  const availabilityStarted = new Promise(resolve => { beginAvailability = resolve; });
+  t.mock.method(globalThis, 'fetch', async (url, { signal } = {}) => {
+    if (!String(url).endsWith('/wp-admin/admin-ajax.php')) return new Response(product);
+    availabilityRequests.push(signal);
+    beginAvailability();
+    if (!signal) throw new Error('Missing source cancellation');
+    return new Promise((_, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    });
+  });
+  const result = collectPrecisionProbes(config, await BourbonBible.load(), [], {
+    signal: controller.signal,
+    sourceRunnerOptions: { timeoutMs: 5_000, maxAttempts: 1, schedule: false },
+  });
+  await availabilityStarted;
+  controller.abort(new Error('State deadline reached'));
+  const probe = await result;
+  assert.equal(availabilityRequests.length, 1);
+  assert.equal(availabilityRequests[0]?.aborted, true);
+  assert.equal(probe.signals.length, 0);
 });

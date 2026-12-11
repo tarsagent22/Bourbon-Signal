@@ -38,9 +38,9 @@ test('expanded Texas collector has one bounded attempt within its parent state e
 });
 
 test('Idaho and North Carolina each get a longer single pass inside the state deadline', () => {
-  for (const [id, timeoutMs] of [['ID', 180_000], ['NC', 300_000]]) {
+  for (const id of ['ID', 'NC']) {
     const options = legacyPrecisionRuntimeOptions(id, {}, {});
-    assert.equal(options.timeoutMs, timeoutMs);
+    assert.equal(options.timeoutMs, 300_000);
     assert.equal(options.maxAttempts, 1);
     assert.ok(stateTimeoutMs({ id }) - options.timeoutMs >= 60_000);
   }

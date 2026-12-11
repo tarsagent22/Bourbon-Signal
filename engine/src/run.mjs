@@ -87,7 +87,7 @@ const STATE_TIMEOUT_OVERRIDES_MS = {
   // New control/county expansion states can fan out across official CSV/API rows.
   IA: Number(process.env.BOURBON_SIGNAL_IA_STATE_TIMEOUT_MS || 300_000),
   UT: Number(process.env.BOURBON_SIGNAL_UT_STATE_TIMEOUT_MS || 300_000),
-  ID: Number(process.env.BOURBON_SIGNAL_ID_STATE_TIMEOUT_MS || 240_000),
+  ID: Number(process.env.BOURBON_SIGNAL_ID_STATE_TIMEOUT_MS || 420_000),
   'MD-MONTGOMERY': Number(process.env.BOURBON_SIGNAL_MD_MONTGOMERY_STATE_TIMEOUT_MS || 300_000),
   // TN/SC retailer meshes occasionally need longer than the generic 180s
   // parent watchdog, especially when CityHive/backing retailer endpoints are
