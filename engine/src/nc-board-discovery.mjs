@@ -9,6 +9,10 @@ export const NC_REVIEWED_BOARD_WEBSITES = {
   'Locust ABC Board': 'https://abc2.nc.gov/districts/board/232',
 };
 
+// Concord's redesigned site moved lottery notices to /announcements. Drop the
+// old route from learned history as well as from new discovery.
+const NC_RETIRED_BOARD_ROUTES = new Set(['https://concordabcboard.com/preparing-for-bourbon-lottery']);
+
 export function ncBoardKey(value) {
   return String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 }
@@ -28,7 +32,9 @@ export function ncRouteKey(value) {
 export function ncTrustedRoute(value, seeds) {
   const key = ncRouteKey(value);
   if (!key) return false;
-  const host = new URL(key).hostname;
+  const url = new URL(key);
+  if (NC_RETIRED_BOARD_ROUTES.has(`${url.origin}${url.pathname.replace(/\/$/, '')}`)) return false;
+  const host = url.hostname;
   return seeds.some(seed => {
     const seedKey = ncRouteKey(seed);
     return seedKey && new URL(seedKey).hostname === host;

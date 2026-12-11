@@ -34,7 +34,7 @@ jobs:
   validate:
     if: ${{ github.repository == 'tarsagent22/Bourbon-Signal' && vars.BOURBON_SIGNAL_REFRESH_CONTINUATION_ENABLED == '1' && vars.BOURBON_SIGNAL_CONTINUATION_MAINTENANCE == '0' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 22
     outputs:
       continue: ${{ steps.plan.outputs.continue }}
       environment: ${{ steps.plan.outputs.environment }}

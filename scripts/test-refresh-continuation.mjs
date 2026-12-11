@@ -132,17 +132,22 @@ test('a production bot dispatch needs the exact current-main issuer ZIP, elapsed
   environment:ENVIRONMENTS.production,waitMinutes:15,elapsedWaitMs:900000,inputs:{...DEFAULT_INPUTS,incident_key:'continuation-v1-99-41'}};
  for(const mutation of [null,{mode:'smoke'},{targetRunId:43},{sourceRunId:40},{mainSha:'b'.repeat(40)},{elapsedWaitMs:899999},{inputs:{...receipt.inputs,states:'VA'}}]){
   const data={...receipt,...mutation},bytes=zip(data);
+  let pendingReads=0;
   const api={download:async()=>bytes,get:async path=>{
    if(path.endsWith('git/ref/heads/main'))return{object:{sha:SHA}};
    if(path.endsWith('actions/workflows/refresh-continuation.yml'))return relay;
    if(path.endsWith('actions/workflows/311991230'))return{...REFRESH,state:'active'};
-   if(path.endsWith('actions/runs/42'))return source;if(path.endsWith('actions/runs/99'))return issuer;
+   if(path.endsWith('actions/runs/42'))return pendingReads++<15?{...source,status:'in_progress',conclusion:null}:source;
+   if(path.endsWith('actions/runs/99'))return issuer;
    if(path.includes('/artifacts?'))return{total_count:1,artifacts:[{id:7,name:'refresh-continuation-receipt-99',expired:false,digest:'sha256:'+digest(bytes),size_in_bytes:bytes.length,workflow_run:{id:99,head_sha:SHA}}]};
    if(path.includes('/environments/'))return{name:ENVIRONMENTS.production,protection_rules:[{type:'wait_timer',wait_timer:15}]};
    if(path.includes('&status='))return{total_count:0,workflow_runs:[]};
    if(path.includes('/runs?'))return{workflow_runs:[source]};throw Error('Unexpected synthetic API path');
   }};
-  const s=await snapshot({api,event:{action:'completed',repository:{full_name:REPOSITORY},workflow_run:{id:42,workflow_id:REFRESH.id}},eventName:'workflow_run',env,mode:'production',nowMs:now});
+  const waits=[];
+  const event={sender:{login:'github-actions[bot]'},inputs:{accepted_run_id:'42',accepted_full_fleet_snapshot:'true',producer_handoff:'true'}};
+  const s=await snapshot({api,event,eventName:'workflow_dispatch',env,mode:'production',nowMs:now,waitForProducer:async ms=>{waits.push(ms);}});
+  assert.deepEqual(waits,Array(15).fill(30000));
   assert.equal(productionDecision(s).continue,mutation===null,JSON.stringify(mutation));
  }
 });
@@ -182,6 +187,7 @@ test('workflow/CI hooks stay off by default, smoke has no production runner or s
   assert.doesNotMatch(workflow,/BLOB_READ_WRITE_TOKEN|ENGINE_SNAPSHOT_ENCRYPTION_KEY|npm ci|refresh-feed\.yml|secrets\./);
  }
  assert.ok(production.includes('all currently admitted customer-active states'));assert.ok(!production.includes('33 admitted states'));
+ assert.match(production,/validate:[\s\S]*?timeout-minutes: 22\b/);
  assert.ok(production.includes('workflows: [Refresh production inventory feed]'));assert.ok(relay.includes('workflows: [Refresh continuation harmless smoke]'));
  assert.ok(ci.includes('node --test scripts/test-refresh-continuation.mjs'));assert.ok(ops.includes('test-refresh-continuation.mjs'));
 });

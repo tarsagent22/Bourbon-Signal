@@ -10,7 +10,17 @@ async function setup(options:{oldExists?:boolean;stillOwned?:boolean;providerFai
 const db=new PGlite();await db.exec(readFileSync('src/lib/apple-membership-schema.sql','utf8'));const repository=new PostgresAppleMembershipRepository({query:async(sql,params)=>(await db.query(sql,params)).rows as Record<string,unknown>[]});
 await repository.applyTransition({...snapshot,providerEventId:null,receivedAt:'2026-11-09T04:00:00.000Z'});
 const users:Record<string,{publicMetadata:Record<string,unknown>;privateMetadata:Record<string,unknown>}>=Object.fromEntries(['user_old','user_new'].map(id=>[id,{publicMetadata:{tier:'free'},privateMetadata:{}}]));
-const projection=createAppleMembershipProjector({getUser:async id=>users[id],updateUserMetadata:async(id,patch)=>{if(options.projectionFailure&&id==='user_old')throw Error('Metadata unavailable');users[id]={publicMetadata:{...users[id].publicMetadata,...patch.publicMetadata},privateMetadata:{...users[id].privateMetadata,...patch.privateMetadata}};}});
+const projection=createAppleMembershipProjector({
+  now:()=>now,
+  getUser:async id=>users[id],
+  updateUserMetadata:async(id,patch)=>{
+    if(options.projectionFailure&&id==='user_old')throw Error('Metadata unavailable');
+    users[id]={
+      publicMetadata:{...users[id].publicMetadata,...patch.publicMetadata},
+      privateMetadata:{...users[id].privateMetadata,...patch.privateMetadata},
+    };
+  },
+});
 await projection((await repository.readCurrentForUser('user_old'))!);
 const fetchCurrentSubscriber=async(id:string)=>{if(id==='user_new')return {...snapshot,clerkUserId:id};if(options.providerFailure)throw new AppleMembershipError('PROVIDER_UNAVAILABLE','outage');if(options.stillOwned)return snapshot;throw new AppleMembershipError('NO_APPLE_SUBSCRIPTION','not owned');};
 const transfer=createVerifiedMembershipTransfer({repository,fetchCurrentSubscriber,projectMembership:projection,identityExists:async()=>options.oldExists!==false,reconcileRemaining:async()=>{throw Error('Unexpected remaining subscription');},now:()=>now});

@@ -9695,8 +9695,24 @@ export function legacyPrecisionRuntimeOptions(stateId, sourceRunnerOptions = {},
     .map((value) => value.trim().toUpperCase())
     .filter(Boolean)
     .includes(stateKey);
-  const defaultTimeoutMs = stateKey === 'VA' ? 1_140_000 : stateKey === 'AZ' ? 1_560_000 : ['IN', 'TN', 'FL', 'NV', 'TX'].includes(stateKey) ? 600_000 : stateKey === 'SC' ? 420_000 : stateKey === 'GA' ? 300_000 : ['NY', 'CO'].includes(stateKey) ? 240_000 : 120_000;
-  const defaultMaxAttempts = ['VA', 'AZ', 'GA', 'NY', 'CO', 'IN', 'TN', 'FL', 'NV', 'TX'].includes(stateKey) ? 1 : 2;
+  const defaultTimeoutMs = {
+    AZ: 1_560_000,
+    VA: 1_140_000,
+    FL: 600_000,
+    IN: 600_000,
+    NV: 600_000,
+    TN: 600_000,
+    TX: 600_000,
+    SC: 420_000,
+    GA: 300_000,
+    NC: 300_000,
+    CO: 240_000,
+    NY: 240_000,
+    ID: 180_000,
+  }[stateKey] ?? 120_000;
+  // Idaho's sequential availability lookups and North Carolina's board crawl
+  // get one pass with time left in their 240s and 420s state budgets.
+  const defaultMaxAttempts = ['VA', 'AZ', 'GA', 'NY', 'CO', 'IN', 'TN', 'FL', 'NV', 'TX', 'ID', 'NC'].includes(stateKey) ? 1 : 2;
   const inventoryCadence = inventoryStateCadenceMs(stateKey);
   return {
     ...sourceRunnerOptions,

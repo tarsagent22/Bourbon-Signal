@@ -77,7 +77,7 @@ export const NC_STATIC_BOARD_TARGETS = [
   },
   { boardName: 'Wayne County ABC Board', urls: ['https://wayneabc.com/allocation-policy/'], capability: 'allocation_policy' },
   { boardName: 'Weaverville ABC Board', urls: ['https://weaverville.ncabcboards.com/blog/', 'https://weaverville.ncabcboards.com/abc-policy-for-allocation-and-sale-of-special-liquors/'], capability: 'lottery_and_policy_posts' },
-  { boardName: 'Concord ABC Board', urls: ['https://concordabcboard.com/preparing-for-bourbon-lottery/'], capability: 'lottery_page' }
+  { boardName: 'Concord ABC Board', urls: ['https://concordabcboard.com/announcements'], capability: 'lottery_page' }
 ];
 
 const STATIC_BOARD_TARGETS = NC_STATIC_BOARD_TARGETS;

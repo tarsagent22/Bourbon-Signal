@@ -6,6 +6,7 @@ import {
   cachedSouthCarolinaCityHiveSignals,
   isAuthoritativeSouthCarolinaCityHiveMerchantPayload,
   isFreshSouthCarolinaCityHiveCacheTimestamp,
+  legacyPrecisionRuntimeOptions,
   mergeSouthCarolinaCityHiveSignals,
   resolveSouthCarolinaCityHiveProbePayload,
   runIsolatedSouthCarolinaSourceLane,
@@ -449,7 +450,7 @@ test('targeted South Carolina expansion forces a complete bounded first-party so
   assert.match(collector, /!scope\.length \|\| scope\.includes\(lane\.name\)/, 'Full-state runs keep every lane while reviewed source runs select only their cohort.');
   assert.match(collector, /\{ name: 'cityhive', domain: 'sc-cityhive-group'/);
   assert.match(collector, /\{ name: 'all-american', domain: 'aalmauldin\.com'/);
-  assert.match(collector, /stateKey === 'SC' \? 420_000/);
+  assert.equal(legacyPrecisionRuntimeOptions('SC', {}, { BOURBON_SIGNAL_RUN_STATES: 'SC' }).timeoutMs, 420_000);
   assert.match(liveProbe, /state !== 'FL' && state !== 'SC'/);
   assert.match(liveProbe, /BOURBON_SIGNAL_SC_FORCE_CITYHIVE_LIVE: state === 'SC' \? '1'/);
   assert.match(liveProbe, /state === 'SC'[\s\S]*score-sc-user-reach\.mjs/);
