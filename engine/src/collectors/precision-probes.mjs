@@ -9666,7 +9666,7 @@ async function collectPrecisionProbesUntraced(config, bible, existingSignals = [
   if (config.id === 'OR') return collectOregon(config, bible);
   if (config.id === 'IA') return collectIowa(config, bible, existingSignals);
   if (config.id === 'UT') return collectUtah(config, bible);
-  if (config.id === 'ID') return collectIdaho(config, bible);
+  if (config.id === 'ID') return withCollectionContext(options, () => collectIdaho(config, bible));
   if (config.id === 'AL') return collectAlabama(config, bible);
   if (config.id === 'NC') return collectNorthCarolinaIntelligence(config, bible, collectNcStoreInventory, options);
   if (config.id === 'IL') return collectIllinois(config, bible, options);
@@ -9705,13 +9705,13 @@ export function legacyPrecisionRuntimeOptions(stateId, sourceRunnerOptions = {},
     TX: 600_000,
     SC: 420_000,
     GA: 300_000,
+    ID: 300_000,
     NC: 300_000,
     CO: 240_000,
     NY: 240_000,
-    ID: 180_000,
   }[stateKey] ?? 120_000;
   // Idaho's sequential availability lookups and North Carolina's board crawl
-  // get one pass with time left in their 240s and 420s state budgets.
+  // get one pass with time left for the other work in each state.
   const defaultMaxAttempts = ['VA', 'AZ', 'GA', 'NY', 'CO', 'IN', 'TN', 'FL', 'NV', 'TX', 'ID', 'NC'].includes(stateKey) ? 1 : 2;
   const inventoryCadence = inventoryStateCadenceMs(stateKey);
   return {
@@ -11080,6 +11080,7 @@ async function collectIdaho(config, bible) {
       try {
         res = await fetchIdahoAvailability(product, location);
       } catch (error) {
+        throwIfCollectionAborted();
         roadblocks.push({ state: config.id, source: 'Idaho Liquor product availability AJAX', url: IDAHO_AVAILABILITY_AJAX_URL, status: 0, error: error.message, nextRoute: 'Retry public WordPress check_availability AJAX endpoint.' });
         continue;
       }
