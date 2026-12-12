@@ -1,7 +1,7 @@
 "use client";
 
 const footerLinks = [
-  { label: "Gift Bourbon Signal", href: "/gift" },
+  { label: "Gift help", href: "/gift" },
   { label: "FAQ", href: "/#faq" },
   { label: "Privacy", href: "/legal/privacy" },
   { label: "Terms", href: "/legal/terms" },
@@ -142,7 +142,7 @@ export default function Footer() {
             style={{
               fontFamily: "var(--font-dm-sans)",
               fontSize: "13px",
-              color: "var(--color-text-tertiary)",
+              color: "var(--color-text-secondary)",
               paddingRight: "0",
             }}
           >

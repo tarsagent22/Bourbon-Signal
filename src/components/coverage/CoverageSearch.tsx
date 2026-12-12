@@ -8,18 +8,20 @@ import { trackCoverageEvent } from "@/lib/coverage-analytics-client";
 interface CoverageSearchProps {
   stateCode: string;
   stateName: string;
+  onCity: (value: string) => void;
+  requestCity?: (value: string) => void;
 }
 
 const STATUS_LABELS: Record<CoverageSearchResult["status"], string> = {
   covered: "Current bottle availability",
   "partially-covered": "Coverage available",
-  "known-not-active": "Store listed; no current availability check",
+  "known-not-active": "No current availability check",
   "actively-monitored": "Current bottle availability",
   "known-expansion-candidate": "No current bottle listing",
   "not-found": "Not listed yet",
 };
 
-export function CoverageSearch({ stateCode, stateName }: CoverageSearchProps) {
+export function CoverageSearch({ stateCode, stateName, onCity, requestCity }: CoverageSearchProps) {
   const inputId = useId();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<CoverageSearchResult[]>([]);
@@ -30,7 +32,8 @@ export function CoverageSearch({ stateCode, stateName }: CoverageSearchProps) {
 
   useEffect(() => {
     requestController.current?.abort();
-    setQuery("");
+    try { setQuery(sessionStorage.getItem("coverage.query." + stateCode) || ""); }
+    catch { setQuery(""); }
     setResults([]);
     setStatus("idle");
     return () => requestController.current?.abort();
@@ -45,6 +48,8 @@ export function CoverageSearch({ stateCode, stateName }: CoverageSearchProps) {
     const controller = new AbortController();
     requestController.current = controller;
     setStatus("loading");
+    setResults([]);
+    onCity("");
     try {
       const response = await fetch("/api/coverage", {
         method: "POST",
@@ -58,6 +63,8 @@ export function CoverageSearch({ stateCode, stateName }: CoverageSearchProps) {
       setResults(payload.results);
       setStatus("ready");
       const first = payload.results[0];
+      try { sessionStorage.setItem("coverage.query." + stateCode, normalized); } catch { /* Optional. */ }
+      if (first?.kind === "city" && first.label.toLowerCase() === normalized.toLowerCase()) onCity(first.label);
       if (first) {
         trackCoverageEvent("coverage_search_resolved", {
           state: requestState,
@@ -85,7 +92,14 @@ export function CoverageSearch({ stateCode, stateName }: CoverageSearchProps) {
           type="search"
           value={query}
           maxLength={120}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => {
+            requestController.current?.abort();
+            setQuery(event.target.value);
+            setResults([]);
+            setStatus("idle");
+            onCity("");
+            try { sessionStorage.removeItem("coverage.query." + stateCode); } catch { /* Optional. */ }
+          }}
           placeholder={`City or store in ${stateName}`}
           autoComplete="off"
         />
@@ -93,7 +107,7 @@ export function CoverageSearch({ stateCode, stateName }: CoverageSearchProps) {
           {status === "loading" ? "Checking…" : "Check"}
         </button>
       </form>
-      <p className={styles.searchPrivacy}>These results tell you what information we have for this place. They do not confirm a bottle is in stock now.</p>
+      <p className={styles.searchPrivacy}>Reports can change. Confirm availability with the store before traveling.</p>
       <div className={styles.searchResults} aria-live="polite" aria-busy={status === "loading"}>
         {status === "error" ? <p className={styles.inlineError}>Search is temporarily unavailable. Please try again.</p> : null}
         {status === "ready" ? results.map((result, index) => (
@@ -104,10 +118,18 @@ export function CoverageSearch({ stateCode, stateName }: CoverageSearchProps) {
           >
             <span>
               <strong>{result.label}</strong>
-              <small>{[result.city, result.address].filter(Boolean).join(" · ")}</small>
+              {result.kind === "store" && <small>{[result.city, result.address].filter(value =>
+                value && !result.label.toLowerCase().includes(value.toLowerCase()) &&
+                !(value === result.city && result.address?.toLowerCase().includes(value.toLowerCase()))
+              ).join(" · ")}</small>}
             </span>
             <span className={styles.resultStatus}>{STATUS_LABELS[result.status]}</span>
-            <p>{result.detail}</p>
+            {(result.kind !== "store" || result.detail.includes("scheduled pickup")) && <p>{result.detail}</p>}
+            {result.kind === "unknown" && requestCity && /^[\p{L} .’'-]+$/u.test(query.trim()) && (
+              <button type="button" className={styles.cityRequest} onClick={() => requestCity(query.trim())}>
+                Request coverage for this city →
+              </button>
+            )}
           </article>
         )) : null}
       </div>

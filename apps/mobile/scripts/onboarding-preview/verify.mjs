@@ -43,7 +43,7 @@ assert.match(page.url(), /intent=watch/);
 await open('screen=first-run&region=nc');
 await page.getByText('Receiving stores unconfirmed.').waitFor();
 await capture('first-run-local-report');
-await page.getByRole('button', { name: 'Check a bottle' }).click();
+await page.getByRole('button', { name: 'Try Bottle Check' }).click();
 await page.getByText('Setup complete · Feed opened').waitFor();
 assert.equal(await page.evaluate(() => window.completedRoute), '/(app)/bottle-check');
 

@@ -33,6 +33,7 @@ if (scenario === 'retailer-detail') alerts = [{
   ],
 }];
 const api = {
+  async getSavedHuntBottle(){return {saved:null};},
   async getMemberPreferences(){return structuredClone(prefs);},
   async getMemberAlerts(){return {alerts:structuredClone(alerts),unreadCount:alerts.filter(a=>!a.readAt&&!a.archivedAt).length};},
   async getMemberProfile(){return profileFixture({feedAreas:{states:[{code:'NC',label:'North Carolina',areaLabel:'Board',options:[]}]}});},
@@ -68,3 +69,7 @@ export async function refreshRadarPushIfEnabled(){return status;}
 export function watchRadarPushToken(){return {remove(){}};}
 export async function enableRadarPush(){await waitForSave();if(scenario==='failed-toggles')throw new Error('Synthetic failure');prefs.notificationPreferences.push.enabled=true;return status={...status,enabled:true};}
 export async function disableRadarPush(){await waitForSave();if(scenario==='failed-toggles')throw new Error('Synthetic failure');prefs.notificationPreferences.push.enabled=false;return status={...status,enabled:false};}
+export const randomUUID=()=>crypto.randomUUID();
+export const getItemAsync=async()=>null;
+export const setItemAsync=async()=>{};
+export const deleteItemAsync=async()=>{};

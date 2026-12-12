@@ -274,8 +274,9 @@ export default function SignalDetailScreen() {
             <Text style={styles.reportMeta}>Reported price</Text>
           </View> : null}
         </View>
-        {reportedAt ? <Text style={styles.reportMeta}>{signal.evidence.retailerReported || signal.source.type === "trusted_source" ? "Checked " : "Reported "}{reportDateTime(reportedAt)}</Text> : null}
-        {presented?.quantity && presented.quantity !== "Quantity unknown" ? <Text style={styles.reportMeta}>{presented.quantity}</Text> : null}
+        {reportedAt ? <Text style={styles.reportMeta}>{signal.historical ? "Last reported " : signal.evidence.retailerReported || signal.source.type === "trusted_source" ? "Checked " : "Reported "}{reportDateTime(reportedAt)}</Text> : null}
+        {presented?.quantity && presented.quantity !== "Quantity unknown" ? <Text style={styles.reportMeta}>{signal.historical ? "Reported then · " : ""}{presented.quantity}</Text> : null}
+        {signal.historical ? <Text style={styles.reportMeta}>This report is historical. Confirm with the store before traveling.</Text> : null}
         {address || destination || phone ? <View style={styles.contactRow}>
           {address ? <Text style={styles.address}>{address}</Text> : null}
           <View style={styles.storeActions}>

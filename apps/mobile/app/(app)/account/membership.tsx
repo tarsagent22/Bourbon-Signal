@@ -143,7 +143,7 @@ export default function MembershipScreen() {
         <Text accessibilityRole="header" style={styles.title}>{founder ? "You’re a founding member." : pendingBottle && (profile.membership.paid || coverage === 'current')
           ? `Get an alert for ${pendingBottle}${region ? ` near ${regionLabel(region)}` : ''}.`
           : "Find your next bottle."}</Text>
-        <Text style={styles.subtitle}>{founder ? "Thank you for being here from the start." : "Get alerts when bottles you love show up in your area. Let Bourbon Signal do the heavy lifting."}</Text>
+        {founder || !pendingBottle ? <Text style={styles.subtitle}>{founder ? "Thank you for being here from the start." : "Get phone alerts for bottles and areas you choose."}</Text> : null}
         {!founder && !isWelcome && currentTier ? <Text style={styles.current}>YOUR MEMBERSHIP · {currentTier === "standard" ? "Barrel Proof" : MEMBERSHIP_PLANS.find(p => p.tier === currentTier)?.name}</Text> : null}
         {pendingBottle && profile.membership.paid ? <Text style={styles.subtitle}>Your membership includes alerts. Continue to confirm this watch.</Text> : null}
         {region && !profile.membership.paid && result?.report ? <View>
@@ -199,7 +199,7 @@ export default function MembershipScreen() {
         </View>
         {showLifecycle ? <View style={styles.lifecycle}><Text style={styles.freeText}>{lifecycle.title}</Text><Text style={styles.status}>{lifecycle.detail}</Text></View> : null}
         <View style={styles.links}>
-          {!founder && management.provider && management.provider !== "none" ? <Pressable accessibilityRole="button" disabled={busy || management.busy} onPress={() => void management.manage()} style={styles.link}><Text style={styles.linkText}>{management.busy ? "Opening…" : billing.managementLabel}</Text></Pressable> : null}
+          {!founder && !managementOnly && management.provider && management.provider !== "none" ? <Pressable accessibilityRole="button" disabled={busy || management.busy} onPress={() => void management.manage()} style={styles.link}><Text style={styles.linkText}>{management.busy ? "Opening…" : billing.managementLabel}</Text></Pressable> : null}
           {!founder && management.error ? <Text accessibilityRole="alert" style={styles.status}>{management.error}</Text> : null}
           <Pressable accessibilityRole="button" onPress={() => router.push("/(app)/account/support")} style={styles.link}><Text style={styles.linkText}>Membership support</Text></Pressable>
         </View>

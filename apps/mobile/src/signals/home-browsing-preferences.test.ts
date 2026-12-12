@@ -6,11 +6,14 @@ test('saved feed scope restores before a slow profile, while new members wait fo
   let finish!: (state: string) => void;
   const profile = new Promise<string>(resolve => { finish = resolve; });
   const saved: HomeBrowsingPreferences = { version: 1, view: 'community', filtersByView: { market: DEFAULT_SIGNAL_FILTERS, community: { ...DEFAULT_SIGNAL_FILTERS, state: 'VA' } } };
-  const restored = await resolveHomeStartup(Promise.resolve(saved), profile);
+  let previews = 0;
+  const preview = () => { previews++; };
+  const restored = await resolveHomeStartup(Promise.resolve(saved), profile, preview);
   assert.equal(restored.saved, saved);
   let settled = false;
-  const firstLaunch = resolveHomeStartup(Promise.resolve(null), profile).then(result => { settled = true; return result; });
-  await Promise.resolve();
+  const firstLaunch = resolveHomeStartup(Promise.resolve(null), profile, preview).then(result => { settled = true; return result; });
+  await new Promise(resolve => setTimeout(resolve, 420));
+  assert.equal(previews, 1);
   assert.equal(settled, false);
   finish('NC');
   assert.equal((await firstLaunch).homeState, 'NC');

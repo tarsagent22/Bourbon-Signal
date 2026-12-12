@@ -10,7 +10,7 @@ import { reportAge } from "../signals/report-age";
 import { useReportClock } from "../hooks/useReportClock";
 import { colors, typeScale, fonts } from "../theme";
 
-export function SignalCard({ signal, onPress, highlighted = false }: { signal: Signal; onPress: () => void; highlighted?: boolean }) {
+export function SignalCard({ signal, onPress, highlighted = false, saved = false }: { saved?: boolean; signal: Signal; onPress: () => void; highlighted?: boolean }) {
   const clock = useReportClock();
   const [boundaryNow, setNow] = useState(() => new Date());
   const now = clock.getTime() > boundaryNow.getTime() ? clock : boundaryNow;
@@ -34,7 +34,7 @@ export function SignalCard({ signal, onPress, highlighted = false }: { signal: S
   const { quantity: metric, status, showStatus } = signalRowFacts(signal, now);
   const report = signalRowReportSummary(signal, now);
   if (signal.source.type === "member") return <CommunityPostCard signal={signal} onPress={onPress} highlighted={highlighted} now={now} />;
-  return <Pressable accessibilityHint="Opens Signal details" accessibilityLabel={signalAccessibilityLabel(signal, now)} accessibilityRole="button" onPress={onPress}
+  return <Pressable accessibilityHint="Opens Signal details" accessibilityLabel={saved ? [signal.bottle.name, presented.storeName, presented.geography, "Saved report. Availability unconfirmed."].filter(Boolean).join(", ") : signalAccessibilityLabel(signal, now)} accessibilityRole="button" onPress={onPress}
     style={({ pressed }) => [styles.card, age.older && styles.older, highlighted && styles.highlighted, pressed && styles.pressed]}>
     <View accessible={false} importantForAccessibility="no-hide-descendants" style={styles.artwork}>
       <Image source={require("../../assets/shelf/bottle-contact-shadow.png")} resizeMode="stretch" style={styles.contactShadow} />
@@ -43,7 +43,7 @@ export function SignalCard({ signal, onPress, highlighted = false }: { signal: S
     <View style={styles.copy}>
       <View style={styles.topline}>
         <View style={[styles.rarityBadge, { backgroundColor: appearance.keyline }]}><Text style={[styles.rarityLabel, { color: appearance.accent }]}>{appearance.rarityLabel}</Text></View>
-        <Text style={styles.time}>{report.label}</Text>
+        <Text style={styles.time}>{saved ? "Saved report" : report.label}</Text>
       </View>
       <Text style={styles.bottle}>{bottleIdentity.title}</Text>
       {bottleIdentity.subtitle ? <Text style={styles.bottleSubtitle}>{bottleIdentity.subtitle}</Text> : null}
@@ -53,11 +53,11 @@ export function SignalCard({ signal, onPress, highlighted = false }: { signal: S
       </View>
       <View style={styles.factsRow}>
         {presented.price ? <Text style={signal.availability?.price == null ? styles.unpriced : styles.price}>{signal.availability?.price == null && presented.price === "Price unknown" ? "Price not reported" : presented.price}</Text> : null}
-        {presented.price && metric && !report.quantityInSummary ? <Text accessible={false} style={styles.metricDot}>·</Text> : null}
-        {metric && !report.quantityInSummary ? <Text style={styles.metricText}>{metric}</Text> : null}
+        {!saved && presented.price && metric && !report.quantityInSummary ? <Text accessible={false} style={styles.metricDot}>·</Text> : null}
+        {!saved && metric && !report.quantityInSummary ? <Text style={styles.metricText}>{metric}</Text> : null}
       </View>
       {listing?.firstSpotted ? <Text style={styles.firstSpotted}>{listing.firstSpotted}</Text> : null}
-      {age.older ? <Text style={styles.status}>{signal.historical ? "Historical report" : "Stock may have changed"}</Text> : showStatus ? <Text style={styles.status}>{status}</Text> : null}
+      {saved ? <Text style={styles.status}>Availability unconfirmed</Text> : age.older ? <Text style={styles.status}>{signal.historical ? "Historical report" : "Stock may have changed"}</Text> : showStatus ? <Text style={styles.status}>{status}</Text> : null}
     </View>
     <MaterialCommunityIcons accessible={false} name="chevron-right" color={colors.accent} size={22} />
   </Pressable>;

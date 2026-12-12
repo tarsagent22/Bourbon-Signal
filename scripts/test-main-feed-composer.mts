@@ -6,7 +6,8 @@ const feed = readFileSync(new URL("../src/components/sections/DropFeed.tsx", imp
 const ticker = readFileSync(new URL("../src/components/sections/SignalTicker.tsx", import.meta.url), "utf8");
 const tickerCss = readFileSync(new URL("../src/components/sections/signal-ticker.css", import.meta.url), "utf8");
 const publicFeed = readFileSync(new URL("../src/components/sections/PublicDropFeed.tsx", import.meta.url), "utf8");
-assert.match(publicFeed, /<SignalTicker \/>[^]*<FeedRow/);
+assert.match(publicFeed, /<FeedRow[^]*<SignalTicker \/>/);
+assert.doesNotMatch(publicFeed, /from ".*\/DropFeed"/, "the public preview must not bundle interactive filters");
 const composer = readFileSync(new URL("../src/components/signals/InlineSignalComposer.tsx", import.meta.url), "utf8");
 const hero = readFileSync(new URL("../src/components/sections/HeroSection.tsx", import.meta.url), "utf8");
 const packageSource = readFileSync(new URL("../package.json", import.meta.url), "utf8");

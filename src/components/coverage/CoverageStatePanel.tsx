@@ -1,17 +1,19 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { CoverageState } from "@/lib/coverage-model";
-import { CoverageSearch } from "./CoverageSearch";
+
 import { CoverageRequestForm } from "./CoverageRequestForm";
 import { CoverageSummary } from "./CoverageSummary";
 import styles from "./coverage.module.css";
 
 interface CoverageStatePanelProps {
   state: CoverageState;
+  city: string;
+  requestNumber: number;
 }
 
-export function CoverageStatePanel({ state }: CoverageStatePanelProps) {
+export function CoverageStatePanel({ state, city, requestNumber }: CoverageStatePanelProps) {
   const [requestOpen, setRequestOpen] = useState(false);
   const { currentInventoryStores, observedInventoryStores } = state.freshness;
 
@@ -19,7 +21,7 @@ export function CoverageStatePanel({ state }: CoverageStatePanelProps) {
     window.requestAnimationFrame(() => {
       const heading = document.getElementById("coverage-request-heading");
       heading?.focus();
-      heading?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      heading?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "nearest" });
     });
   }, []);
 
@@ -27,6 +29,10 @@ export function CoverageStatePanel({ state }: CoverageStatePanelProps) {
     setRequestOpen(true);
     focusRequest();
   }, [focusRequest]);
+
+  useEffect(() => {
+    if (requestNumber > 0) openRequest();
+  }, [requestNumber, openRequest]);
 
   const closeRequest = useCallback(() => {
     setRequestOpen(false);
@@ -57,8 +63,6 @@ export function CoverageStatePanel({ state }: CoverageStatePanelProps) {
         <p>{state.coverageExplanation}</p>
       </section>
 
-      <CoverageSearch stateCode={state.code} stateName={state.name} />
-
       {!requestOpen ? (
         <button className={styles.requestCoverageButton} type="button" onClick={openRequest}>
           <span>Request coverage</span>
@@ -69,6 +73,7 @@ export function CoverageStatePanel({ state }: CoverageStatePanelProps) {
       <div id="coverage-request">
         <CoverageRequestForm
           state={state}
+          initialCity={city}
           visible={requestOpen}
           onCancel={closeRequest}
           onDraftRestored={handleDraftRestored}

@@ -148,6 +148,10 @@ export function buyingScore({ bottle, askingPrice, reports, scope, confirmedSize
       ? enteredPrice != null ? 'Good buy at this price' : 'Good value at this reference price'
       : factorsUsed === 1 || (ratio != null && ratio > 1.3) ? 'Compare before buying'
         : score >= 60 ? 'Worth considering' : 'Compare before buying';
+  const deltaCents = enteredPrice != null && !invalid && reference && ratio != null
+    ? Math.round(enteredPrice * 100) - Math.round(reference.amount * 100) : null;
+  const priceDifference = deltaCents == null ? null : deltaCents === 0 ? "Matches the reference price"
+    : money(Math.abs(deltaCents) / 100) + (deltaCents > 0 ? " above" : " below") + " the reference price";
   const priceNote = invalid ? 'Enter a valid bottle price in US dollars.' : applied && reference && ratio != null
     ? money(applied.amount) + ' · ' + applied.label + ' vs. ' + money(reference.amount) + ' · ' + reference.label
       + (anchor && reference !== anchor ? '; ' + money(anchor.amount) + ' · ' + anchor.label : '')
@@ -167,7 +171,7 @@ export function buyingScore({ bottle, askingPrice, reports, scope, confirmedSize
   return { version: SIGNAL_SCORE_VERSION, score, verdict, confidence, evidenceScope, releaseLabel,
     reasons, notes, local, statePrices, stateFallback, price: applied?.amount ?? null, reference: reference?.amount ?? null,
     referenceDate: reference === median ? observed.latestAt : reference && 'date' in reference && typeof reference.date === 'string' ? reference.date : null,
-    referenceLabel: reference?.label ?? null, priceNote, sizeMl, valuePoints, findPoints, qualityPoints, factorsUsed, localClassification: Boolean(localRarity),
+    referenceLabel: reference?.label ?? null, priceNote, priceDifference, sizeMl, valuePoints, findPoints, qualityPoints, factorsUsed, localClassification: Boolean(localRarity),
     reviewStats: { expert: reviews.expert, consumer: reviews.community == null ? null : reviews.community / 20, count: reviews.ratings.filter(r => r.kind === 'community').reduce((sum, r) => sum + (r.count || 0), 0) },
     adjustment: 'Price 40%, release rarity 30%, published reviews 30%. Missing factors contribute a neutral baseline. This is purchase guidance; it does not confirm stock.',
     sources: [
