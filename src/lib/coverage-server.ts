@@ -62,10 +62,10 @@ async function readVerifiedRetailerCoverageDrops(now: Date): Promise<CoverageDro
 export type CoverageTimings = Partial<Record<"exports" | "retailers" | "heads" | "overlay" | "normalize" | "model", number>>;
 
 async function readCoverageInputs(onlyState?: string, timing: CoverageTimings = {}) {
-  const measure = async <T>(key: keyof CoverageTimings, work: Promise<T>) => {
+  async function measure<T>(key: keyof CoverageTimings, work: Promise<T>) {
     const start = performance.now();
     try { return await work; } finally { timing[key] = performance.now() - start; }
-  };
+  }
   const [[statsResult, locationsResult, storesResult, dropsResult], retailerDrops, applyOverlay] = await Promise.all([
     measure("exports", readSiteExportResults(["stats", "locations", "stores", "drops"])),
     measure("retailers", readVerifiedRetailerCoverageDrops(new Date())),
