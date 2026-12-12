@@ -260,6 +260,11 @@ test('raising a shelf price never raises the score; markup can never get a grab 
   assert.ok(scores.every((score, i) => i === 0 || score <= scores[i - 1]));
   assert.equal(checked('100').verdict, 'Pass at this price');
   assert.match(checked('44.95').priceNote, /44\.95.*NC ABC list price/);
+  const reference = checked('44.95').reference!;
+  assert.equal(checked((reference + 6.04).toFixed(2)).priceDifference, '$6.04 above the reference price');
+  assert.equal(checked((reference - 0.01).toFixed(2)).priceDifference, '$0.01 below the reference price');
+  assert.equal(checked(String(reference)).priceDifference, 'Matches the reference price');
+  assert.equal(checked('1e4').priceDifference, null);
   assert.equal(checked('1e4').score, checked().score);
   assert.equal(checked('0.01').verdict, 'Check the shelf price');
   assert.equal(checked('40', [], guide, { state: 'TX', area: '' }).valuePoints, null, 'undated catalog MSRP never affects the score');

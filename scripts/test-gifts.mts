@@ -296,7 +296,7 @@ assert.match(redemptionPage, /no-store/);
 const statusPage = read("src/app/gift/status/page.tsx");
 assert.match(statusPage, /\/api\/gifts\/status/);
 const footer = read("src/components/Footer.tsx");
-assert.match(footer, /label:\s*["']Gift Bourbon Signal["'],\s*href:\s*["']\/gift["']/);
+assert.match(footer, /label:\s*["']Gift help["'],\s*href:\s*["']\/gift["']/);
 const pricing = read("src/app/pricing/PricingPageClient.tsx");
 assert.doesNotMatch(pricing, />Gift Bourbon Signal</);
 

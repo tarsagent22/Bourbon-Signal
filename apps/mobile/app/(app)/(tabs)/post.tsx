@@ -479,7 +479,6 @@ function PostComposer({ userId }: { userId: string }) {
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={memberScreenStyles.screen}>
       <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + 16 }]} keyboardShouldPersistTaps="handled" style={styles.scroll}>
         <PageHeading title="Post a Signal" decorated={false} description="Post the bottle and where you saw it." />
-        <Pressable accessibilityRole="button" disabled={Boolean(pendingPhotoAttachment)} onPress={() => { Keyboard.dismiss(); router.push({ pathname: '/(app)/scan-post', params: { state: selectedStore?.state || storeSearchState, area: selectedStore?.city || referenceRegion.area, price } }); }} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:colors.accent,fontSize:14,fontWeight:"600"}}>Scan a bottle →</Text></Pressable>
         {posted && success ? <View style={styles.composer} accessibilityLiveRegion="polite">
           <Text style={styles.success}>{success}</Text>
           <Text style={styles.help}>{posted.payload.bottleName} · {posted.payload.storeName}</Text>
@@ -491,19 +490,11 @@ function PostComposer({ userId }: { userId: string }) {
         </View> : null}
         {loadingProfile ? <ActivityIndicator color={colors.accent} /> : null}
         {!loadingProfile && !profile && error ? <ErrorState message={error} onRetry={() => { setError(''); setProfileAttempt(value => value + 1); }} /> : null}
-        {!loadingProfile && profile && canSubmit && !profile.customDisplayName ? <MemberCard>
-          <Text style={styles.blockedTitle}>Choose how your name appears</Text>
-          <Text style={styles.help}>Your sightings can use your member number or a display name.</Text>
-          <Pressable accessibilityRole="button" onPress={() => router.push('/(app)/account/profile')}>
-            <Text style={[styles.help, { color: colors.accent }]}>Set a display name</Text>
-          </Pressable>
-        </MemberCard> : null}
         {!loadingProfile && profile && !canSubmit ? <MemberCard><Text style={styles.blockedTitle}>Posting is not included with this membership</Text><Text style={styles.help}>Account shows the membership attached to this account.</Text></MemberCard> : null}
         {canSubmit ? <View style={styles.composer}>
           {!pendingPhotoAttachment ? <DraftNotice compact hasContent={draft.hasContent} notice={draft.notice} error={draft.error} onDiscard={discardDraft} /> : null}
-          <CommunityTermsGate onAccepted={setLegalAccepted} />
           <ComposerSection icon="bottle-tonic-outline" title="Choose a bottle" required>
-            {referenceRegion.state ? <Text style={styles.help}>Store search: {[referenceRegion.area, referenceRegion.state].filter(Boolean).join(', ')}. Choose the store you observed.</Text> : null}
+            <Pressable accessibilityRole="button" disabled={Boolean(pendingPhotoAttachment)} onPress={() => { Keyboard.dismiss(); router.push({ pathname: '/(app)/scan-post', params: { state: selectedStore?.state || storeSearchState, area: selectedStore?.city || referenceRegion.area, price } }); }} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:colors.accent,fontSize:14,fontWeight:"600"}}>Scan a bottle →</Text></Pressable>
             {bottleCatalog.error ? <ErrorState message={bottleCatalog.error} onRetry={bottleCatalog.retry} /> : null}
             <Field autoCapitalize="words" autoCorrect={false} label="Bottle" onChangeText={changeBottleName} onFocus={() => setActivePicker("bottle")} placeholder="Search bottle catalog" value={bottleName} />
             {bottleId ? <SelectionNote icon="check-circle-outline" text="Catalog bottle selected" /> : bottleName.trim() ? <Text style={styles.helper}>Can’t find it? Keep the bottle name exactly as entered.</Text> : null}
@@ -514,6 +505,7 @@ function PostComposer({ userId }: { userId: string }) {
 
           <View style={styles.divider} />
           <ComposerSection icon="storefront-outline" title="Choose a store" required>
+            {referenceRegion.state ? <Text style={styles.help}>Store search: {[referenceRegion.area, referenceRegion.state].filter(Boolean).join(', ')}. Choose the store you observed.</Text> : null}
             {!storeName.trim() && recentStores.length ? <View style={{ gap: 6 }}>
               <Text style={styles.label}>Recent stores</Text>
               {recentStores.map(store => <SuggestionRow key={[store.state, store.name, store.address].join("|")} title={store.name} subtitle={`${store.city}, ${store.state} · ${store.address}`} onPress={() => chooseStore(store)} />)}
@@ -571,6 +563,10 @@ function PostComposer({ userId }: { userId: string }) {
             </View>
           </ComposerSection> : null}
 
+          {profile && !profile.customDisplayName ? <Pressable accessibilityRole="button" style={{ minHeight: 44, justifyContent: 'center' }} onPress={() => router.push('/(app)/account/profile')}>
+            <Text style={styles.help}>Posting with your member number. <Text style={styles.textAction}>Set a display name →</Text></Text>
+          </Pressable> : null}
+          <CommunityTermsGate onAccepted={setLegalAccepted} />
           {preview ? <SignalPreview preview={preview} /> : null}
           {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
           {success && !posted ? <Text accessibilityRole="alert" style={styles.success}>{success}</Text> : null}
@@ -582,7 +578,7 @@ function PostComposer({ userId }: { userId: string }) {
         {!canSubmit && profile && error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
       </ScrollView>
       {canSubmit ? <View style={styles.actionFooter}>
-        {!legalAccepted ? <Text style={styles.actionHint}>Agree to the terms above before posting.</Text> : !requiredComplete ? <Text style={styles.actionHint}>Choose a bottle and store to continue.</Text> : null}
+        {!requiredComplete ? <Text style={styles.actionHint}>Choose a bottle and store to continue.</Text> : !legalAccepted ? <Text style={styles.actionHint}>Agree to the terms above before posting.</Text> : null}
         <Pressable accessibilityRole="button" accessibilityState={{ disabled: actionDisabled }} disabled={actionDisabled} onPress={submit} style={({ pressed }) => [styles.submit, actionDisabled && styles.submitDisabled, pressed && !actionDisabled && styles.submitPressed]}>
           {submitting || photoBusy ? <ActivityIndicator color={colors.background} /> : <><MaterialCommunityIcons color={actionDisabled ? colors.muted : colors.background} name={pendingPhotoAttachment ? "cloud-upload-outline" : "broadcast"} size={18} /><Text style={[styles.submitText, actionDisabled && styles.submitTextDisabled]}>{pendingPhotoAttachment ? "Retry photo upload" : "Post Signal"}</Text></>}
         </Pressable>

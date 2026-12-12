@@ -1363,10 +1363,10 @@ export function buildCoverageContract(args: {
 }
 
 function searchStatusDetail(status: CoverageSearchStatus) {
-  if (status === "covered") return "Current bottle availability is available for this area.";
-  if (status === "partially-covered") return "Some coverage is available; current bottle availability may be limited.";
+  if (status === "covered") return "Recent retailer reports are available here.";
+  if (status === "partially-covered") return "Coverage varies by store. Check the locations below.";
   if (status === "known-not-active") return "We can list this area, but we do not currently check bottle availability here.";
-  if (status === "actively-monitored") return "We check this store for current bottle availability when information is available.";
+  if (status === "actively-monitored") return "Confirm availability with the store before traveling.";
   if (status === "known-expansion-candidate") return "We can list this store, but we do not currently check bottle availability here.";
   return "We do not currently have this city or store in our list.";
 }
@@ -1402,18 +1402,20 @@ export function searchCoverageTargets(args: {
   const currentEvidence = derivePublicDropEvidence(args.drops || [], evaluatedAt, {
     degradedStateCodes: feedDegradedStateCodes(args.degradedStates || []),
     degradedStateReasons: publicDropDegradedStateReasons(args.degradedStates || []),
-  }).get(stateCode) || EMPTY_DROP_EVIDENCE;
-  const coverageState = buildCoverageContract({
+  }, stateCode).get(stateCode) || EMPTY_DROP_EVIDENCE;
+  // Use the same evidence and gates as the map, for the requested state only.
+  const coverageState = buildState({
+    code: stateCode,
+    defaultName: US_STATE_OPTIONS.find(option => option.code === stateCode)!.name,
     lifecycle: args.lifecycle,
-    stateRows: args.stateRows,
-    locations: args.locations,
-    stores: args.stores,
-    drops: args.drops,
-    degradedStates: args.degradedStates,
-    asOf: evaluatedAt,
-    healthLimited: args.healthLimited,
+    stateRows: args.stateRows || [],
+    locations: args.locations || [],
+    stores: args.stores || [],
+    degradedStates: args.degradedStates || [],
+    dropEvidence: currentEvidence,
+    healthLimited: args.healthLimited === true,
     ncBoardIntelligence: args.ncBoardIntelligence,
-  }).states.find((state) => state.code === stateCode);
+  });
   const sourceAvailable = coverageState?.capabilities.currentBottleAvailability === true;
   const publicUpdateAvailable = coverageState?.capabilities.publicUpdates === true;
   const currentInventoryEvidence = sourceAvailable ? currentEvidence.currentInventoryStores : [];
@@ -1429,17 +1431,39 @@ export function searchCoverageTargets(args: {
       .filter(([, count]) => count > 1)
       .map(([key]) => key),
   );
-  const storeHasCurrentEvidence = (store: StoreRecord) => {
-    if (!sourceAvailable) return false;
-    return currentInventoryEvidence.some((evidence) => evidenceMatchesStore(stateCode, evidence, store, ambiguousSourceIdKeys));
-  };
+  // Never treat a chain name as a premise. Index only the two identity keys
+  // accepted by evidenceMatchesStore and still run its ambiguity checks.
+  const byKey = new Map<string, PublicDropStoreEvidence[]>();
+  for (const evidence of currentInventoryEvidence) {
+    for (const key of [evidence.addressKey, evidence.sourceIdKey]) {
+      if (!key) continue;
+      const bucket = byKey.get(key) || [];
+      bucket.push(evidence);
+      byKey.set(key, bucket);
+    }
+  }
+  const matchedStores = new Set<StoreRecord>();
+  const represented = new Set<PublicDropStoreEvidence>();
+  for (const store of searchableRecords) {
+    const keys = [publicEvidenceAddressKey(stateCode, store.address, store.city),
+      publicEvidenceSourceStoreIdKey(stateCode, store.source, store.id)];
+    for (const key of keys) {
+      for (const evidence of byKey.get(key) || []) {
+        if (!evidenceMatchesStore(stateCode, evidence, store, ambiguousSourceIdKeys)) continue;
+        matchedStores.add(store);
+        represented.add(evidence);
+      }
+    }
+  }
+  const storeHasCurrentEvidence = (store: StoreRecord) => matchedStores.has(store);
   const currentEvidenceCities = new Set(currentInventoryEvidence
     .map((evidence) => coverageTargetToken(evidence.city, 120))
     .filter(Boolean));
   const limit = Math.max(1, Math.min(20, Math.floor(args.limit || 12)));
   const results: CoverageSearchResult[] = [];
 
-  const cityNames = new Set<string>();
+  const cityNames = new Map<string, string>();
+  const matches = (token: string) => token.startsWith(queryToken) || token.includes("-" + queryToken);
   const searchableAreaLocations = locations.filter((location) => location.searchable !== false && !isStoreLocation(location));
   for (const value of [
     ...stateKeys.flatMap((key) => args.lifecycle.states[key]?.areaOptions || []),
@@ -1452,10 +1476,17 @@ export function searchCoverageTargets(args: {
     ]),
   ]) {
     const label = cleanText(value, 120);
-    if (label && coverageTargetToken(label).includes(queryToken)) cityNames.add(label);
+    const token = coverageTargetToken(label, 120);
+    if (token && matches(token) && (!cityNames.has(token) || (label !== label.toUpperCase() && cityNames.get(token) === label.toUpperCase()))) {
+      cityNames.set(token, label);
+    }
   }
-  for (const city of [...cityNames].sort((left, right) => left.localeCompare(right))) {
-    const cityToken = coverageTargetToken(city);
+  const exactArea = cityNames.has(queryToken);
+  const inArea = (city: unknown, county: unknown) =>
+    coverageTargetToken(city, 120) === queryToken || coverageTargetToken(county, 120) === queryToken;
+  for (const city of cityNames.values()) {
+    const cityToken = coverageTargetToken(city, 120);
+    if (exactArea && cityToken !== queryToken) continue;
     const cityStores = searchableRecords.filter((record) => (
       coverageTargetToken(record.city) === cityToken || coverageTargetToken(record.county) === cityToken
     ));
@@ -1487,7 +1518,7 @@ export function searchCoverageTargets(args: {
 
   for (const store of searchableRecords) {
     const haystack = coverageTargetToken([store.name, store.city, store.county, store.address].filter(Boolean).join(" "), 400);
-    if (!haystack.includes(queryToken)) continue;
+    if (exactArea ? !inArea(store.city, store.county) : !matches(haystack)) continue;
     const status: CoverageSearchStatus = storeHasCurrentEvidence(store)
       ? "actively-monitored"
       : "known-expansion-candidate";
@@ -1513,8 +1544,8 @@ export function searchCoverageTargets(args: {
   if (sourceAvailable) {
     for (const evidence of currentInventoryEvidence) {
       const haystack = coverageTargetToken([evidence.name, evidence.city, evidence.county, evidence.address].filter(Boolean).join(" "), 400);
-      if (!haystack.includes(queryToken)) continue;
-      if (searchableRecords.some((store) => evidenceMatchesStore(stateCode, evidence, store, ambiguousSourceIdKeys))) continue;
+      if (exactArea ? !inArea(evidence.city, evidence.county) : !matches(haystack)) continue;
+      if (represented.has(evidence)) continue;
       const dynamicStoreId = evidenceRequestId(evidence);
       results.push({
         kind: "store",
@@ -1543,8 +1574,9 @@ export function searchCoverageTargets(args: {
   return results
     .sort((left, right) => {
       if (left.kind !== right.kind) return left.kind === "city" ? -1 : 1;
-      if (left.status !== right.status) return left.status === "actively-monitored" || left.status === "covered" ? -1 : 1;
-      return left.label.localeCompare(right.label);
+      const active = (item: CoverageSearchResult) => Number(item.status === "actively-monitored" || item.status === "covered");
+      return active(right) - active(left) || left.label.localeCompare(right.label)
+        || (left.canonicalTargetKey || "").localeCompare(right.canonicalTargetKey || "");
     })
     .slice(0, limit);
 }

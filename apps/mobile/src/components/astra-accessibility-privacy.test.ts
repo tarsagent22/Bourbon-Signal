@@ -33,9 +33,10 @@ test('M13: entered sign-in and MFA fields render persistent accessible names', (
   }
   for (const button of renderSignIn().filter(n => n.type === 'Pressable')) assert.equal(button.props.accessibilityRole, 'button');
 });
-test('M13: mounted Radar exposes push and sightings without retired channels', () => {
+test('M13: mounted Radar respects inbox opt-out independently of push and sightings', async () => {
+  const changes: unknown[] = [];
   let index = 0;
-  const prefs = preferencesFixture(); prefs.notificationPreferences.sms.available = true; prefs.notificationPreferences.sms.enabled = true;
+  const prefs = preferencesFixture(); prefs.notificationPreferences.onSite.enabled = false; prefs.notificationPreferences.sms.available = true; prefs.notificationPreferences.sms.enabled = true;
   const states: any[] = ['settings',prefs,profileFixture({ feedAreas: { states: [{ code: 'AZ', label: 'Arizona', engineCoverage: 'active' }] } } as any)];
   const module = loadWithMocks('app/(app)/(tabs)/radar.tsx', {
     '../../../src/onboarding/LocalPreview': {},
@@ -49,7 +50,7 @@ test('M13: mounted Radar exposes push and sightings without retired channels', (
     react: { ...React, useState: (initial: unknown) => { const slot = index++; if (!(slot in states)) states[slot] = typeof initial === 'function' ? (initial as Function)() : initial; return [states[slot], (value: unknown) => { states[slot] = typeof value === 'function' ? (value as Function)(states[slot]) : value; }]; }, useEffect() {}, useRef: (v: unknown) => ({ current: v }), useMemo: (f: () => unknown) => f(), useCallback: (f: unknown) => f },
     '../../../src/components/CellarBottleArtwork': { CellarBottleArtwork: 'CellarBottleArtwork' },
     '../../../src/components/MemberScreen': { MemberCard: 'MemberCard', SectionTitle: 'SectionTitle', memberScreenStyles: {} },
-    '../../../src/hooks/useMobileApi': { useMobileApi: () => ({}) }, '../../../src/hooks/useScreenRevalidation': { useScreenRevalidation() {} }, '../../../src/push/push-registration': {},
+    '../../../src/hooks/useMobileApi': { useMobileApi: () => ({ updateMemberPreferences: async (patch: unknown) => { changes.push(patch); return prefs; } }) }, '../../../src/hooks/useScreenRevalidation': { useScreenRevalidation() {} }, '../../../src/push/push-registration': {},
     '../../../src/hooks/useBottleCatalog': { useBottleCatalog: () => ({ catalog: [], search: () => [], error: '', retry() {} }) },
     '../../../src/hooks/useAccessibleStatus': { useAccessibleStatus() {} },
   });
@@ -60,8 +61,8 @@ test('M13: mounted Radar exposes push and sightings without retired channels', (
   assert.ok(!fields.some(n => n.props.accessibilityLabel === 'Mobile number for SMS alerts'));
   for (const field of fields) assert.ok(field.props.accessibilityLabel, `Missing label for ${field.props.placeholder}`);
   assert.ok(!rendered.some(n => n.type === 'Switch' && ['Email','SMS'].includes(n.props.accessibilityLabel)));
-  assert.deepEqual(rendered.filter(n => n.type === 'Switch').map(n => n.props.accessibilityLabel), ['Push Notifications','Community sightings']);
-  assert.ok(!rendered.some(n => n.type === 'Switch' && n.props.accessibilityLabel === 'Radar inbox'));
+  assert.deepEqual(rendered.filter(n => n.type === 'Switch').map(n => n.props.accessibilityLabel), ['Radar inbox','Push Notifications','Community sightings']);
+  assert.equal(rendered.find(n => n.type === 'Switch' && n.props.accessibilityLabel === 'Radar inbox').props.value, false);
   const render = () => { index = 0; return nodes(module.default()); };
   const button = (label: string) => render().find(n => n.type === 'Pressable' && nodes(n).some(child => child.type === 'Text' && child.props.children === label));
   rendered.find(n => n.type === 'Pressable' && n.props.accessibilityLabel?.startsWith('Edit locations,')).props.onPress();
@@ -75,6 +76,9 @@ test('M13: mounted Radar exposes push and sightings without retired channels', (
   assert.equal(button('Save locations').props.disabled, false);
   button('CANCEL').props.onPress();
   assert.deepEqual(prefs.monitoringScopes, []);
+  assert.deepEqual(changes, []);
+  await rendered.find(n => n.type === 'Switch' && n.props.accessibilityLabel === 'Radar inbox').props.onValueChange(true);
+  assert.deepEqual(changes, [{ notificationPreferences: { onSite: { enabled: true } } }]);
 
 
 });

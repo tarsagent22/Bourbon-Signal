@@ -139,7 +139,7 @@ test('Founders have a lifetime confirmation rather than a monthly purchase card'
  assert.match(screen,/You’re a founding member\./);
  assert.match(screen,/founder \? <View style=\{styles.track\}>[\s\S]*Lifetime access[\s\S]*: profile \? <View/);
  assert.match(screen,/!founder && profile \? <Text style=\{styles.fine\}>\{billing.disclosure\}/);
- assert.match(screen,/!founder && management.provider/);
+ assert.match(screen,/!founder && !managementOnly && management.provider/);
 });
 
 test('membership backdrop continues behind a transparent header with measured content spacing', () => {

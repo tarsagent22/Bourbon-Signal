@@ -30,6 +30,7 @@ export default function LocalPreviewScreen() {
       {result?.failed ? <OnboardingButton secondary label="Retry reports" onPress={retry} /> : null}
       {result?.report ? <LocalReportCard report={result.report} /> : null}
       {result && !result.failed && !result.report ? <Text style={s.copy}>No recent reports here. Use Bottle Check with a free account to look up a bottle and see price references when available.</Text> : null}
+      {result?.report?.bottleId ? <Text style={s.copy}>Create a free account to keep this bottle in Radar.</Text> : null}
       {result?.report?.bottleId ? <OnboardingButton label="Save this bottle" onPress={() => signUp('watch')} /> : null}
       <OnboardingButton secondary={Boolean(result?.report?.bottleId)} label="Try Bottle Check" onPress={() => signUp('check')} />
       {region.city && result && !result.failed && !result.report ? <StatewideReport key={region.state + region.city} state={region.state} /> : null}

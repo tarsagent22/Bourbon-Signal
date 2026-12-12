@@ -126,7 +126,7 @@ for(const state of ['WI','OK']){
       '@/lib/retailer-signal-feed':{retailerSubmissionToFeedCard:()=>null},'@/lib/retailer-public-submissions':{readCachedPublicRetailerSubmissions:async()=>[]},
       '@/lib/public-drop-evidence':interop(evidenceModule),'@/lib/drop-classification':interop(classModule),
       '@/data/drop-feed-classification.generated.json':{records:JSON.parse(await readFile('src/data/drop-feed-classification.generated.json','utf8')).records},
-      './nationwide-pilot-receipt':interop(receiptModule),'@/lib/source-lane-runtime':{readRuntimeSourceDropOverlay: async(rows:unknown[])=>({drops:rows,version:'synthetic-production-only'})},
+      './nationwide-pilot-receipt':interop(receiptModule),'@/lib/source-lane-runtime':{prepareRuntimeSourceDropOverlay: async () => async(rows:unknown[])=>({drops:rows,version:'synthetic-production-only'})},
       '@/lib/site-engine-contract':{normalizeDropForSite,readSiteExportResults:async(names:string[])=>names.map(name=>({source:'remote-snapshot',snapshotId:'synthetic-production-only',payload:
         name==='drops'?{drops}:name==='stats'?{generatedAt:at,stateCoverage:{states:stateRows}}:name==='stores'?{stores}:{locations:stores}}))},
     });

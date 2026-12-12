@@ -31,8 +31,8 @@ import { dropdownRevealOffset } from "../../../src/interactions/dropdown-visibil
 
 type FeedView = "market" | "community";
 
-const FeedSignalRow = memo(function FeedSignalRow({ signal, highlighted, personalNote }: { signal: Signal; highlighted: boolean; personalNote: string }) {
-  return <View><SignalCard highlighted={highlighted} signal={signal} onPress={() => router.push({ pathname: "/(app)/signal/[id]", params: { id: signal.id } })} />{personalNote ? <Text style={{ color: colors.accent, fontSize: 12, lineHeight: 18, paddingBottom: 10, paddingLeft: 78 }}>{personalNote}</Text> : null}</View>;
+const FeedSignalRow = memo(function FeedSignalRow({ signal, highlighted, personalNote, saved }: { saved: boolean; signal: Signal; highlighted: boolean; personalNote: string }) {
+  return <View><SignalCard saved={saved} highlighted={highlighted} signal={signal} onPress={() => router.push({ pathname: "/(app)/signal/[id]", params: { id: signal.id } })} />{personalNote ? <Text style={{ color: colors.accent, fontSize: 12, lineHeight: 18, paddingBottom: 10, paddingLeft: 78 }}>{personalNote}</Text> : null}</View>;
 });
 
 function OptionChooser({
@@ -109,6 +109,7 @@ export default function SignalFeedScreen() {
   const { userId, sessionId } = useAuth();
   const now = useReportClock();
   const [startupAccess, setStartupAccess] = useState<HomeBrowsingPreferences["startupAccess"]>();
+  const [editingFilters, setEditingFilters] = useState(false);
   const [cacheStatus, setCacheStatus] = useState<{ scope: string; savedAt: number; updated?: boolean } | null>(null);
   const restoredScope = useRef("");
   const displayedAccessScope = useRef("");
@@ -151,6 +152,7 @@ export default function SignalFeedScreen() {
   const homeCity = profile?.shoppingCity || '';
   const { result: localPreview, retry: refreshLocalPreview } = useLocalReport(view === 'market' && profile && !filtersAllowed ? homeState : '', homeCity);
   const filters = useMemo(() => allowedFeedFilters(filtersByView[view], tier), [filtersByView, view, tier]);
+  const additionalFilters = activeFilterCount({ ...filters, state: "", area: "" });
   const requestFilters = useMemo(() => serverSignalFilters(filters), [filters]);
   const accessScope = JSON.stringify([userId, sessionId, api.membershipRevision, tier]);
   const visibleSignals = displayedAccessScope.current === accessScope ? filterSignalsByRarity(signals, filters.rarities) : [];
@@ -367,6 +369,7 @@ export default function SignalFeedScreen() {
     profileRequestSequence.current += 1;
     requestInFlightRef.current = null;
     setLoadedBrowsingStorageKey("");
+    setEditingFilters(false);
     setStartupAccess(undefined);
     setCacheStatus(null);
     restoredScope.current = "";
@@ -394,7 +397,11 @@ export default function SignalFeedScreen() {
     setError("");
     setLoaded(false);
     setLoading(false);
-    void resolveHomeStartup(loadHomeBrowsingPreferences(browsingStorageKey), loadProfile().then(member => member?.homeState || undefined)).then(({ saved, homeState }) => {
+    void resolveHomeStartup(loadHomeBrowsingPreferences(browsingStorageKey), loadProfile().then(member => member?.homeState || undefined), () => {
+      // The server authorizes this unfiltered request. Access remains unknown:
+      // no paid filters, no saved rows, and no persistence until profile arrives.
+      if (current && mutationAtStart === browsingMutationSequence.current) setLoadedBrowsingStorageKey(browsingStorageKey);
+    }).then(({ saved, homeState }) => {
       if (!current) return;
       if (saved && mutationAtStart === browsingMutationSequence.current) {
         setStartupAccess(currentAccess => currentAccess || saved.startupAccess);
@@ -416,12 +423,12 @@ export default function SignalFeedScreen() {
   }, [api, browsingStorageKey]);
 
   useEffect(() => {
-    if (!browsingLoaded || loadedBrowsingStorageKey !== browsingStorageKey) return;
+    if (!browsingLoaded || tier === undefined || loadedBrowsingStorageKey !== browsingStorageKey) return;
     const timer = setTimeout(() => {
       void saveHomeBrowsingPreferences(browsingStorageKey, { version: 1, view, filtersByView, startupAccess }).catch(() => undefined);
     }, 150);
     return () => clearTimeout(timer);
-  }, [browsingLoaded, browsingStorageKey, filtersByView, loadedBrowsingStorageKey, startupAccess, view]);
+  }, [browsingLoaded, browsingStorageKey, filtersByView, loadedBrowsingStorageKey, startupAccess, tier, view]);
 
   useFocusEffect(useCallback(() => {
     setScreenFocused(true);
@@ -617,6 +624,17 @@ export default function SignalFeedScreen() {
       </View>
 
       <>
+        {filtersAllowed ? <Pressable
+          accessibilityRole="button" accessibilityState={{ expanded: editingFilters }}
+          accessibilityLabel="Edit location and feed filters"
+          onPress={() => setEditingFilters(value => !value)}
+          style={({ pressed }) => [styles.compactBar, pressed && styles.segmentPressed]}>
+          <MaterialCommunityIcons name="map-marker-outline" color={colors.accent} size={19} />
+          <Text style={styles.compactArea} numberOfLines={2}>{filters.state ? [selectedAreaLabel, filters.state].filter(Boolean).join(", ") : "All states"}</Text>
+          <Text style={styles.clearLocationText}>{editingFilters ? "Done" : additionalFilters ? "Filters · " + additionalFilters : "Search & filter"}</Text>
+          <MaterialCommunityIcons name={editingFilters ? "chevron-up" : "tune-variant"} color={colors.accent} size={18} />
+        </Pressable> : null}
+        {filtersAllowed && editingFilters ? <>
         <View accessibilityLabel="Signal geography filters" style={styles.geographyRow}>
           <OptionChooser
             label="State"
@@ -648,7 +666,6 @@ export default function SignalFeedScreen() {
         {filters.state && areaOptionsError ? <Text accessibilityRole="alert" style={styles.areaOptionError}>{areaOptionsError}</Text> : null}
 
 
-        {!filtersAllowed && profile ? <><Text style={styles.areaOptionNote}>{view === "market" ? "National preview · Six recent signals" : "Community sightings · All states"}</Text></> : !detailedFilters && profile ? <Pressable accessibilityRole="button" onPress={() => router.push("/(app)/account/membership")} style={styles.clearLocationButton}><Text style={styles.clearLocationText}>Local area filters and feed search · Barrel Proof →</Text></Pressable> : null}
         {detailedFilters ? <View style={styles.filterInputShell}>
           <MaterialCommunityIcons color={colors.muted} name="magnify" size={20} />
           <TextInput
@@ -703,6 +720,8 @@ export default function SignalFeedScreen() {
             <Text style={styles.clearLocationText}>Clear</Text>
           </Pressable>
         </View> : null}
+        </> : null}
+        {!profile && !tier && browsingLoaded && !profileError ? <Text style={styles.areaOptionNote}>National preview · Loading your area…</Text> : null}
       </>
 
       {profileError ? (
@@ -793,10 +812,10 @@ export default function SignalFeedScreen() {
       scrollEventThrottle={16}
       showsVerticalScrollIndicator={false}
       keyExtractor={(item) => item.id}
-      renderItem={({ item }) => <FeedSignalRow highlighted={highlightedIds.includes(item.id)} signal={item} personalNote={personalTasteNote(item.bottle, tastePreferences)} />}
+      renderItem={({ item }) => <FeedSignalRow saved={cacheStatus?.scope === scopeKey && !cacheStatus.updated} highlighted={highlightedIds.includes(item.id)} signal={item} personalNote={personalTasteNote(item.bottle, tastePreferences)} />}
       ItemSeparatorComponent={() => <View style={[styles.separator, view === "community" && styles.communitySeparator]} />}
       refreshControl={<RefreshControl refreshing={pullRefreshing} onRefresh={() => { setPullRefreshing(true); refreshLocalPreview(); void Promise.all([load(true), loadProfile(true)]).finally(() => setPullRefreshing(false)); }} tintColor={colors.accent} colors={[colors.accent]} />}
-      ListHeaderComponent={<>{header}{cacheStatus?.scope === scopeKey ? <Text accessibilityLiveRegion="polite" style={styles.loadingText}>{cacheStatus.updated ? "Updated just now" : "Last updated " + relativeSignalTime(new Date(cacheStatus.savedAt).toISOString(), now)}</Text> : null}{
+      ListHeaderComponent={<>{header}{cacheStatus?.scope === scopeKey ? <Text accessibilityLiveRegion="polite" style={styles.loadingText}>{cacheStatus.updated ? "Updated just now" : (error ? "Couldn’t refresh · Saved " : "Checking for updates · Saved ") + relativeSignalTime(new Date(cacheStatus.savedAt).toISOString(), now)}</Text> : null}{
         view === 'market' && profile && !filtersAllowed && homeState ? <View style={styles.summaryCard}>
           <Text style={styles.previewTitle}>{homeCity || discoveryStateName(homeState)}</Text>
           {localPreview?.report ? <LocalReportCard report={localPreview.report} /> : localPreview && !localPreview.failed
@@ -812,7 +831,8 @@ export default function SignalFeedScreen() {
             pathname: '/(app)/bottle-check', params: { state: homeState, area: homeCity }
           })} style={styles.retryTarget}><Text style={styles.retry}>Check a bottle →</Text></Pressable>
         </View> : null
-      }<MemberContinuity key={userId || 'signed-out'} paid={Boolean(profile?.membership.paid)} onPreferences={setTastePreferences} /></>}
+      }{profile ? <MemberContinuity key={userId || 'signed-out'} paid={Boolean(profile.membership.paid)} onPreferences={setTastePreferences} /> : null}
+      {tier === "free" ? <Text style={styles.areaOptionNote}>{view === "market" ? "National preview · Six recent signals" : "Community sightings · All states"}</Text> : null}</>}
       ListEmptyComponent={!loaded && !error
         ? <FeedSkeleton community={view === "community"} />
         : error
@@ -852,6 +872,8 @@ export default function SignalFeedScreen() {
 }
 
 const styles = StyleSheet.create({
+  compactBar: { minHeight: 46, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 13, borderRadius: 23, borderWidth: 1, borderColor: "#574735", backgroundColor: "rgba(14,11,8,0.82)" },
+  compactArea: { flex: 1, color: colors.text, fontSize: 14, fontWeight: "600" },
   previewTitle: { color: colors.text, fontSize: typeScale.input, fontWeight: "700" },
   previewDetail: { color: colors.muted, fontSize: typeScale.body, lineHeight: 21, marginTop: 6 },
   summaryCard: { alignSelf: "stretch", padding: 14, marginTop: 12, backgroundColor: colors.surface, borderRadius: 14, borderWidth: 1, borderColor: colors.border },

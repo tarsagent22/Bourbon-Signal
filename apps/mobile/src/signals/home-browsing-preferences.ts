@@ -54,12 +54,17 @@ export function serializeHomeBrowsingPreferences(value: HomeBrowsingPreferences)
   return JSON.stringify(value);
 }
 
-// A returning member can restore the feed from local preferences while the
-// profile refresh continues. First-time members still wait for their home state.
-export async function resolveHomeStartup(savedRead: Promise<HomeBrowsingPreferences | null>, homeStateRead: Promise<string | undefined>) {
+// Saved scopes win. A slow first profile can start an explicitly national preview.
+export async function resolveHomeStartup(savedRead: Promise<HomeBrowsingPreferences | null>, homeStateRead: Promise<string | undefined>, onSlowProfile?: () => void) {
   const homeState = homeStateRead.catch(() => undefined);
   const saved = await savedRead.catch(() => null);
-  return { saved, homeState: saved ? undefined : await homeState };
+  if (saved) return { saved, homeState: undefined };
+  const timer = onSlowProfile ? setTimeout(onSlowProfile, 350) : undefined;
+  try {
+    return { saved, homeState: await homeState };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 export async function loadHomeBrowsingPreferences(storageKey: string) {

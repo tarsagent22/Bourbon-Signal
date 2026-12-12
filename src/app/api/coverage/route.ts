@@ -5,6 +5,10 @@ import { authorizePilotReceipt, PILOT_RECEIPT_HEADER } from '@/lib/nationwide-pi
 // Current source failures, disablement and expiry must be evaluated on each
 // request, just as they are for the normal Drop Feed.
 const PUBLIC_CACHE = "private, no-store";
+const headersFor = (timing: Record<string, number>) => ({
+  "Cache-Control": PUBLIC_CACHE,
+  "Server-Timing": Object.entries(timing).map(([key, ms]) => key + ";dur=" + ms.toFixed(1)).join(", "),
+});
 
 export async function GET(request:Request) {
   if(request) {
@@ -14,9 +18,10 @@ export async function GET(request:Request) {
       return NextResponse.json(await readCoveragePilotReceipt(url.searchParams.get('source_receipt') || ''),{headers:{'Cache-Control':'private, no-store',Vary:'X-Bourbon-Signal-Pilot-Verification'}});
     }
   }
-  const contract = await readCurrentCoverageContract();
+  const timing = {};
+  const contract = await readCurrentCoverageContract(timing);
   return NextResponse.json(contract, {
-    headers: { "Cache-Control": PUBLIC_CACHE },
+    headers: headersFor(timing),
   });
 }
 
@@ -27,9 +32,10 @@ export async function POST(request: NextRequest) {
   if (!/^[A-Z]{2}$/.test(state) || !query || query.length > 120) {
     return NextResponse.json({ error: "Choose a valid state and enter a city or store." }, { status: 400 });
   }
-  const results = await searchCurrentCoverageTargets(state, query);
+  const timing = {};
+  const results = await searchCurrentCoverageTargets(state, query, timing);
   return NextResponse.json(
     { contractVersion: "bourbon-signal/coverage-search@1", state, results },
-    { headers: { "Cache-Control": "private, no-store" } },
+    { headers: headersFor(timing) },
   );
 }

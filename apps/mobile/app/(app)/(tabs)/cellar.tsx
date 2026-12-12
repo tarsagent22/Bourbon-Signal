@@ -424,7 +424,7 @@ function AccountCellarScreen({ api }: { api: ReturnType<typeof useMobileApi> }) 
           <View style={styles.topCopy}>
             <Text accessibilityRole="header" style={styles.pageTitle}>My Shelf</Text>
             {preferences ? <View style={styles.statistics}>
-              <Text style={styles.summaryDetail}>{statistics.ownedBottleCount} bottles{statistics.averageRating == null ? "" : ` · ${(statistics.averageRating / 10).toFixed(1)} average`}</Text>
+              <Text style={styles.summaryDetail}>{statistics.ownedBottleCount} {statistics.ownedBottleCount === 1 ? "bottle" : "bottles"} · {summary.ownedWhiskeyCount} {summary.ownedWhiskeyCount === 1 ? "release" : "releases"}{statistics.averageRating == null ? "" : ` · ${(statistics.averageRating / 10).toFixed(1)} average`}</Text>
             </View> : null}
           </View>
           {preferences ? <Pressable accessibilityLabel={canAddToCollection ? "Add whiskey to My Shelf" : "Your free shelf is full"} accessibilityRole="button" accessibilityState={{ disabled: !canAddToCollection }} disabled={!canAddToCollection} onPress={() => router.push("/(app)/cellar/add")} style={({ pressed }) => [styles.addButton, !canAddToCollection && styles.addButtonDisabled, pressed && canAddToCollection && styles.addButtonPressed]}><Text style={[styles.addButtonText, !canAddToCollection && styles.addButtonTextDisabled]}>+ Add</Text></Pressable> : null}

@@ -37,7 +37,8 @@ const mapRedirect = read("src/app/map/page.tsx");
 const sitemap = read("src/app/sitemap.ts");
 const middleware = read("src/middleware.ts");
 
-assert.match(page, /readCurrentCoverageContract/, "the page reads the one server-side coverage truth");
+assert.match(api, /readCurrentCoverageContract/, "the map reads the shared coverage contract");
+assert.doesNotMatch(page, /await readCurrentCoverageContract/, "the selector never waits for nationwide data");
 assert.match(page, /searchParams/, "server rendering honors URL state selection");
 assert.match(page, /CoverageExplorer/, "the public page renders the explorer");
 assert.match(page, /robots:[\s\S]*index:\s*true/, "coverage is a public acquisition surface");
@@ -62,7 +63,7 @@ assert.match(map, /topojson-client/, "the local Census-derived topology is conve
 assert.doesNotMatch(map, /tilePath|TILE_WIDTH|COVERAGE_MAP_CELLS/, "the public visual is a state-line map, not a cartogram");
 assert.doesNotMatch(map + explorer + styles, /mapbox|googleapis|google maps|leaflet|arcgis/i, "no external map service is used");
 
-assert.match(explorer, /router\.replace/, "state selection updates the URL without a full navigation");
+assert.match(explorer, /history\.replaceState/, "state selection updates the URL without a full navigation");
 assert.match(explorer, /COVERAGE_REQUEST_DRAFT_KEY[\s\S]*sessionStorage\.removeItem/, "changing map or selector state clears any draft tied to the previous state");
 assert.match(explorer, /coverage_page_viewed/, "coverage page reach uses the privacy-safe event contract");
 assert.match(explorer, /coverage_state_selected/, "state selection uses the privacy-safe event contract");
@@ -76,7 +77,7 @@ assert.match(panel, /What we cover/, "the selected-state panel labels its plain 
 assert.match(panel, /state\.coverageExplanation/, "the state panel renders only the dedicated plain-language explanation");
 assert.doesNotMatch(panel, /customerSummary|state\.summary/, "the public explanation has no raw source-copy fallback");
 assert.ok(panel.indexOf("<CoverageSummary") < panel.indexOf("What we cover"), "the explanation follows the coverage metric");
-assert.ok(panel.indexOf("What we cover") < panel.indexOf("<CoverageSearch"), "the explanation appears before local search");
+assert.ok(explorer.includes("<CoverageSearch") && explorer.indexOf("<CoverageSearch") < explorer.indexOf("<CoverageMap"), "search precedes the optional map");
 assert.match(styles, /\.coverageExplanation\b/, "the explanation has dedicated responsive styling");
 assert.doesNotMatch(explorer + panel + map, /Intelligence only|Deep coverage|Active coverage|Focused coverage/i, "coverage categories use direct customer-facing language");
 assert.match(explorer, /<select/, "mobile users get a direct state selector");
@@ -99,7 +100,7 @@ assert.match(panel, /How we check this area/, "coverage detail uses progressive 
 assert.match(panel, /What is not available yet/, "state drilldown states its limits");
 assert.doesNotMatch(panel, /data-health|Update status|healthCopy/, "the primary state panel omits update-health messaging");
 assert.match(panel, /What you can do here/, "the state panel leads with plain customer outcomes");
-assert.ok(panel.indexOf("<CoverageSearch") < panel.indexOf("How we check this area"), "local search appears before explanatory detail");
+assert.doesNotMatch(panel, /<CoverageSearch/, "the search above the map is the only search form");
 assert.match(panel, /visible=\{requestOpen\}/, "the generalized request form stays hidden until its single action is used");
 assert.match(panel, /coverage-request-heading[\s\S]*\.focus\(\)/, "revealed request UI receives keyboard focus");
 assert.equal((panel.match(/>\s*Request coverage\s*</g) || []).length, 1, "the state panel presents exactly one coverage-request action");
@@ -107,7 +108,8 @@ assert.doesNotMatch(panel, /Request better statewide coverage/, "statewide-only 
 assert.doesNotMatch(panel + search, /quantity|bottle signal|bottleName|signalCount/i, "public explorer does not expose gated bottle data");
 
 assert.match(search, /Search a city or store in this state/, "city/store search is clearly labeled");
-assert.doesNotMatch(search, /REQUESTABLE_STATUSES|onTargetSelected|Request coverage/, "search results describe coverage without duplicating request actions");
+assert.doesNotMatch(search, /REQUESTABLE_STATUSES|onTargetSelected|<CoverageRequestForm/, "there is only one request form");
+assert.match(search, /result.kind === "unknown" && requestCity[\s\S]*requestCity\(query.trim\(\)\)/, "a visitor may explicitly reuse an unlisted city in the state request form");
 assert.doesNotMatch(search, /requestFailedSearch|Request this city or store/, "technical search failures cannot create synthetic request targets");
 assert.match(search, /AbortController/, "state changes cancel in-flight location searches");
 assert.match(search, /requestState[\s\S]*stateCode/, "late responses cannot populate results for the previous state");

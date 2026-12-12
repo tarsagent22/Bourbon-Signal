@@ -10,6 +10,7 @@ import styles from "./coverage.module.css";
 interface CoverageRequestFormProps {
   state: CoverageState;
   visible: boolean;
+  initialCity?: string;
   onCancel: () => void;
   onDraftRestored: () => void;
   variant?: "coverage" | "welcome";
@@ -28,7 +29,7 @@ interface RequestDraft {
 export const COVERAGE_REQUEST_DRAFT_KEY = "bourbon_signal_coverage_request_draft";
 const DRAFT_KEY = COVERAGE_REQUEST_DRAFT_KEY;
 
-export function CoverageRequestForm({ state, visible, onCancel, onDraftRestored, variant = "coverage" }: CoverageRequestFormProps) {
+export function CoverageRequestForm({ state, visible, initialCity, onCancel, onDraftRestored, variant = "coverage" }: CoverageRequestFormProps) {
   const { isLoaded, isSignedIn, user } = useAuth();
   const accountId = user?.id || null;
   const [selectedStateCode, setSelectedStateCode] = useState(state.code);
@@ -48,6 +49,13 @@ export function CoverageRequestForm({ state, visible, onCancel, onDraftRestored,
   const submitController = useRef<AbortController | null>(null);
   currentAccountId.current = accountId;
   currentStateCode.current = selectedStateCode;
+
+  useEffect(() => {
+    if (visible && initialCity && !started.current) {
+      setManualCity(initialCity);
+      setDetailsOpen(true);
+    }
+  }, [visible, initialCity]);
 
   const targetType: CoverageRequestTargetType = manualStoreName.trim() ? "store" : manualCity.trim() ? "city" : manualCounty.trim() ? "county" : "state";
   const accountTransitionPending = !isLoaded
@@ -103,6 +111,7 @@ export function CoverageRequestForm({ state, visible, onCancel, onDraftRestored,
         stored.accountId = accountId;
         window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify(stored));
       }
+      started.current = true;
       setSelectedStateCode(stored.stateCode);
       setManualCounty(stored.manualCounty || "");
       setManualCity(stored.manualCity || "");

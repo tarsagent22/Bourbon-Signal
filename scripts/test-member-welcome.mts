@@ -31,6 +31,7 @@ const welcomeStyles = await readFile(new URL("../src/app/welcome/welcome.module.
 const coverageMapSource = await readFile(new URL("../src/components/coverage/CoverageMap.tsx", import.meta.url), "utf8");
 const coverageSummarySource = await readFile(new URL("../src/components/coverage/CoverageSummary.tsx", import.meta.url), "utf8");
 const coverageSummaryStyles = await readFile(new URL("../src/components/coverage/CoverageSummary.module.css", import.meta.url), "utf8");
+const coverageExplorerSource = await readFile(new URL("../src/components/coverage/CoverageExplorer.tsx", import.meta.url), "utf8");
 const coveragePanelSource = await readFile(new URL("../src/components/coverage/CoverageStatePanel.tsx", import.meta.url), "utf8");
 
 assert.match(authSource, /window\.location\.href = "\/sign-up"/);
@@ -100,10 +101,11 @@ assert.match(coverageSummarySource, /coverageMonitoringFootprint\(state\)/, "the
 assert.doesNotMatch(coverageSummarySource, /inventoryMonitoredStores|Stores with current inventory signals|current signals/i, "the shared summary omits current state freshness");
 assert.equal((coverageSummarySource.match(/<dt>/g) || []).length, 1, "the shared summary keeps one durable monitoring-library count");
 assert.match(coverageSummaryStyles, /grid-template-columns:\s*minmax\(0, 1fr\)[\s\S]{0,100}max-width:\s*270px/, "the shared summary stays compact");
-assert.match(coverageSummarySource, /Shipment reports show board or area deliveries—not guaranteed shelf stock\./);
+assert.match(coverageSummarySource, /Shipments show board or area deliveries\. Receiving stores and shelf stock are unconfirmed\./);
 assert.match(coveragePanelSource, /<CoverageSummary state=\{state\}/, "the full Coverage page uses the same summary component");
 assert.doesNotMatch(coveragePanelSource, /Update status|healthCopy|stateSummary|quickFacts|tracked shipment data|official local pages|stores listed|stores with current availability/i, "the full panel removes the verbose duplicate facts");
-assert.match(coveragePanelSource, /<CoverageSearch[\s\S]*Request coverage[\s\S]*How we check this area/, "search, requests, and collapsed methodology remain on the full page");
+assert.match(coverageExplorerSource, /<CoverageSearch[\s\S]*<CoverageStatePanel/, "the search appears above the selected state panel");
+assert.match(coveragePanelSource, /Request coverage[\s\S]*How we check this area/, "search, requests, and collapsed methodology remain on the full page");
 assert.doesNotMatch(welcomeCoverageSection, /Updates:|healthLabel|data-health|temporarily limited|source updates|boards with recent signals/i, "the coverage summary omits negative or freshness-heavy messaging");
 assert.doesNotMatch(welcomeCoverageSection, /coverage explained|ABC boards with shipment information|Official shipment sources|Stores represented|Cities and towns represented|Areas represented|Stores eligible for paid alerts|These counts describe coverage/i, "the previous verbose metrics and explanation are removed");
 assert.doesNotMatch(welcomeSource, /Information available here|What you can do here|Stores listed|Stores with restock alerts/);
@@ -118,7 +120,7 @@ assert.match(pricingSource, /<table><thead>/);
 assert.match(pricingSource, /scope="col"/);
 assert.match(pricingSource, /scope="row"/);
 for (const feature of [
-  "Intel feed", "My Shelf", "Bottle lookups", "Alert areas and watched bottles",
+  "Intel feed", "My Shelf", "Bottle lookups", "Saved bottles in Radar", "Alert areas",
   "Push and Community alerts", "Advanced filters and bottle search",
   "Bourbon DNA and recommendations", "Signal Points",
 ]) {

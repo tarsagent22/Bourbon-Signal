@@ -55,6 +55,7 @@ const api={
   preferences={...preferences,...patch};return api.getMemberPreferences();},
  getLegalAcceptance:async()=>({termsVersion:COMMUNITY_TERMS_VERSION,acceptance:fixture.legalAcceptance||null}),
  acceptLegalTerms:async()=>{fixture.legalAcceptance={termsVersion:COMMUNITY_TERMS_VERSION,acceptedAt:new Date().toISOString(),source:'community'};return {termsVersion:COMMUNITY_TERMS_VERSION,acceptance:fixture.legalAcceptance};},
+ getSubscriptionManagement:async()=>({provider:fixture.tier==='free'?'none':'stripe'}),
  getMemberProfile:async()=>profileFixture({customDisplayName:fixture.displayName,homeState:'NC',membership:{tier:fixture.tier,label:fixture.tier,paid:fixture.tier!=='free'},feedAreas:{states:[{code:'NC',label:'North Carolina',areaLabel:'Board',options:[{value:'Triad Municipal ABC',label:'Triad Municipal ABC'},{value:'Wake County ABC',label:'Wake County ABC'}]}]}}),
  updateMemberProfile:async({displayName})=>{fixture.displayName=displayName;return api.getMemberProfile();},
  completeMobileOnboarding:async({displayName,homeState})=>{fixture.displayName=displayName;fixture.onboarding=true;return {completed:true};},

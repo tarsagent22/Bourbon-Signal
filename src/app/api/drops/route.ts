@@ -185,6 +185,7 @@ function preparePublicFeedSnapshot(
   base: PublicFeedBase,
   sourceOverlay: RuntimeDropOverlay,
   retailerSubmissions: Awaited<ReturnType<typeof publicRetailerSubmissions>>,
+  previewState?: string,
 ) {
   const classificationIndex = base.classificationIndex;
   const immutableRows = base.immutableRows;
@@ -195,7 +196,12 @@ function preparePublicFeedSnapshot(
     .map((submission) => retailerSubmissionToFeedCard(submission, new Date()))
     .filter((drop): drop is NonNullable<typeof drop> => Boolean(drop))
     .map((drop) => normalizePublicFeedRow(drop as Record<string, unknown>, classificationIndex));
-  const normalizedDrops = sortDropsByCanonicalSignalOrder([...runtimeDrops, ...retailerDrops]);
+  const combined = [...runtimeDrops, ...retailerDrops];
+  // Local previews return one redacted report. Only rank that state's eligible
+  // candidates, after applying the same ownership and normalization rules.
+  const normalizedDrops = sortDropsByCanonicalSignalOrder(previewState
+    ? combined.filter(row => publicEvidenceStateCode(row.state) === previewState)
+    : combined);
   const independentlyVerifiedIds = new Set(sourceOverlay.drops.filter((drop: Record<string, unknown>) => (drop.sourcePollId || drop.sourceLaneId)
     && drop.stale !== true && (drop.canAlertAsInventory === true || drop.canAlertAsWatch === true)).map((drop: Record<string, unknown>) => String(drop.id)));
   const health = base.statsPayload?.refreshHealth as Record<string, unknown> | undefined;
@@ -335,7 +341,7 @@ export async function GET(request: Request) {
     ]);
     const prepared = base.value;
     const overlay = await runtime.value(prepared.value.normalizedDrops, prepared.value.dropResult.snapshotId);
-    const { dropResult, retailerVersion, exportPayload, statsPayload, sourceOverlay, classificationIndex, normalizedDrops, eligible, degradedStates } = preparePublicFeedSnapshot(prepared.value, overlay, retailers.value);
+    const { dropResult, retailerVersion, exportPayload, statsPayload, sourceOverlay, classificationIndex, normalizedDrops, eligible, degradedStates } = preparePublicFeedSnapshot(prepared.value, overlay, retailers.value, watchPreview?.state || localRegion?.state);
     if (alertPreview && userId && hunt && watchPreview) {
       const match = selectLocalReport(eligible, watchPreview, Date.now(), watchPreview);
       const key = match ? huntPreviewKey(watchPreview, match) : null;
@@ -357,7 +363,8 @@ export async function GET(request: Request) {
     }
     if (localRegion) {
       return NextResponse.json({ region: localRegion, report: selectLocalReport(eligible, localRegion, Date.now()) }, {
-        headers: { 'Cache-Control': 'private, no-store' },
+        headers: { ...previewHeaders, "Server-Timing": "prepare;dur=" + (performance.now() - preparationStart).toFixed(1)
+          + ", base;dur=" + base.ms.toFixed(1) + ", runtime;dur=" + runtime.ms.toFixed(1) + ", retailers;dur=" + retailers.ms.toFixed(1) },
       });
     }
     const preparationMs = performance.now() - preparationStart;

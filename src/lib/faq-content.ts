@@ -92,7 +92,7 @@ function productFaqItems(): FaqItem[] {
 
 function pricingFaqItems(_options: FaqOptions): FaqItem[] {
   return [
-    { question: "What can I do as a free member?", answer: "Free includes 6 recent Intel signals, the Community feed, 3 bottle lookups, 10 bottles on My Shelf, and the ability to post sightings and earn Signal Points." },
+    { question: "What can I do as a free member?", answer: "Free includes one saved bottle in the app, 6 recent Intel signals, the Community feed, 3 bottle lookups, 10 bottles on My Shelf, and the ability to post sightings and earn Signal Points." },
     { question: "What does Barrel Proof include?", answer: "Barrel Proof is $6/month and includes every paid feature: the full Intel feed, unlimited alert areas and watched bottles, push and Community alerts, advanced filters and bottle search, unlimited My Shelf, Bourbon DNA, recommendations, and Signal Points redemption." },
     { question: "What happens to my Standard Proof membership?", answer: "Existing Standard Proof members receive every Barrel Proof feature automatically. Existing $3/month Stripe subscriptions keep that rate while the subscription continues. After it ends, a new subscription uses the current $6/month price." },
     { question: "What happens to existing Founder memberships?", answer: "Existing Founder memberships keep full lifetime access, Founder recognition, and their member number. No recurring subscription is required." },

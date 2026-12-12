@@ -1,7 +1,7 @@
 "use client";
 
 import "./signal-ticker.css";
-import { formatRelativeTime } from "@/lib/drops";
+import { formatRelativeTime } from "@/lib/relative-time";
 import { useTickerStats } from "@/lib/useEngineData";
 
 const tickerNumberFormatter = new Intl.NumberFormat("en-US");
