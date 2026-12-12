@@ -16,9 +16,9 @@ import { mergeCoverageStores } from "@/lib/coverage-known-stores";
 import { retailerSubmissionToFeedCard } from "@/lib/retailer-signal-feed";
 import { readCachedPublicRetailerSubmissions } from "@/lib/retailer-public-submissions";
 import { normalizeDropForSite, readSiteExportResults } from "@/lib/site-engine-contract";
-import { normalizePublicDropEvidenceInput, isPublicDropFeedEligible, isCurrentInventoryEvidence } from "@/lib/public-drop-evidence";
+import { publicEvidenceStateCode, normalizePublicDropEvidenceInput, isPublicDropFeedEligible, isCurrentInventoryEvidence } from "@/lib/public-drop-evidence";
 import { pilotReceiptPayload } from './nationwide-pilot-receipt';
-import { readRuntimeSourceDropOverlay } from "@/lib/source-lane-runtime";
+import { prepareRuntimeSourceDropOverlay } from "@/lib/source-lane-runtime";
 import dropFeedClassification from "@/data/drop-feed-classification.generated.json";
 import { classifyPublicDrop, getDropClassificationIndex, type DropClassificationBottle } from "@/lib/drop-classification";
 
@@ -59,17 +59,33 @@ async function readVerifiedRetailerCoverageDrops(now: Date): Promise<CoverageDro
   }
 }
 
-async function readCoverageInputs() {
-  const now = new Date();
-  const [statsResult, locationsResult, storesResult, dropsResult] = await readSiteExportResults(["stats", "locations", "stores", "drops"]);
-  const retailerDrops = await readVerifiedRetailerCoverageDrops(now);
+export type CoverageTimings = Partial<Record<"exports" | "retailers" | "heads" | "overlay" | "normalize" | "model", number>>;
+
+async function readCoverageInputs(onlyState?: string, timing: CoverageTimings = {}) {
+  const measure = async <T>(key: keyof CoverageTimings, work: Promise<T>) => {
+    const start = performance.now();
+    try { return await work; } finally { timing[key] = performance.now() - start; }
+  };
+  const [[statsResult, locationsResult, storesResult, dropsResult], retailerDrops, applyOverlay] = await Promise.all([
+    measure("exports", readSiteExportResults(["stats", "locations", "stores", "drops"])),
+    measure("retailers", readVerifiedRetailerCoverageDrops(new Date())),
+    measure("heads", prepareRuntimeSourceDropOverlay()),
+  ]);
   const stats = (statsResult.payload || {}) as CoverageStatsPayload;
   const locations = (locationsResult.payload || {}) as CoverageLocationsPayload;
   const stores = (storesResult.payload || {}) as CoverageStoresPayload;
   const drops = (dropsResult.payload || {}) as CoverageDropsPayload;
-  const overlay = await readRuntimeSourceDropOverlay(Array.isArray(drops.drops) ? drops.drops : [], dropsResult.snapshotId);
+  const overlay = await measure("overlay", applyOverlay(Array.isArray(drops.drops) ? drops.drops : [], dropsResult.snapshotId));
+  const started = performance.now();
   const classificationIndex = getDropClassificationIndex(dropFeedClassification.records as unknown as DropClassificationBottle[]);
-  return {
+  // Apply source ownership globally before pruning. The same state aliases
+  // as normalizeDropForSite must survive, including Maryland county keys.
+  const rows: Record<string, unknown>[] = [...overlay.drops, ...retailerDrops];
+  const scoped = onlyState ? rows.filter(row => {
+    const raw = [row.state, row.state_code, row.stateCode].find(value => typeof value === "string" && value.trim());
+    return publicEvidenceStateCode(raw) === onlyState;
+  }) : rows;
+  const inputs = {
     lifecycle: STATE_LIFECYCLE_CONFIG,
     stateRows: Array.isArray(stats.stateCoverage?.states) ? stats.stateCoverage.states : [],
     locations: Array.isArray(locations.locations) ? locations.locations : [],
@@ -79,24 +95,26 @@ async function readCoverageInputs() {
     ),
     // Coverage must consume the same normalized records as the customer Drop
     // Feed; raw engine aliases cannot create a separate eligibility path.
-    drops: [
-      ...overlay.drops,
-      ...retailerDrops,
-    ].map((drop) => normalizePublicDropEvidenceInput(classifyPublicDrop(normalizeDropForSite(drop as Record<string, unknown>), classificationIndex))),
+    drops: scoped.map((drop) => normalizePublicDropEvidenceInput(classifyPublicDrop(normalizeDropForSite(drop as Record<string, unknown>), classificationIndex))),
     degradedStates: Array.isArray(stats.refreshHealth?.degradedStates) ? stats.refreshHealth.degradedStates : [],
     generatedAt: stats.generatedAt,
-    asOf: now.toISOString(),
+    asOf: new Date().toISOString(),
     ncBoardIntelligence: stats.ncBoardIntelligence || null,
     healthLimited: [statsResult, locationsResult, storesResult, dropsResult]
       .some((result) => result.source === "cache-fallback" || result.source === "empty-fallback"),
     source: statsResult.source,
     snapshotId: statsResult.snapshotId,
   };
+  timing.normalize = performance.now() - started;
+  return inputs;
 }
 
-export async function readCurrentCoverageContract() {
-  const inputs = await readCoverageInputs();
-  return buildCoverageContract(inputs);
+export async function readCurrentCoverageContract(timing: CoverageTimings = {}) {
+  const inputs = await readCoverageInputs(undefined, timing);
+  const start = performance.now();
+  const contract = buildCoverageContract(inputs);
+  timing.model = performance.now() - start;
+  return contract;
 }
 
 export async function readCoveragePilotReceipt(sourceId:string) {
@@ -107,9 +125,12 @@ export async function readCoveragePilotReceipt(sourceId:string) {
   return pilotReceiptPayload('coverage',sourceId,rows,inputs.snapshotId || null,Date.parse(inputs.asOf));
 }
 
-export async function searchCurrentCoverageTargets(stateCode: string, query: string) {
-  const inputs = await readCoverageInputs();
-  return searchCoverageTargets({ ...inputs, stateCode, query });
+export async function searchCurrentCoverageTargets(stateCode: string, query: string, timing: CoverageTimings = {}) {
+  const inputs = await readCoverageInputs(stateCode, timing);
+  const start = performance.now();
+  const results = searchCoverageTargets({ ...inputs, stateCode, query });
+  timing.model = performance.now() - start;
+  return results;
 }
 
 export async function readCurrentCoverageRequestContext(stateCode: string, storeId?: string) {

@@ -9,7 +9,7 @@ export function BottleArtworkImage({ source, size = 'grid' }: Parameters<typeof 
   // List/grid images are static: avoid allocating animated values and effects
   // for every thumbnail while scrolling or opening a bottle picker.
   return <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={{ width, height, alignItems: 'center' }}>
-    <Image source={source} resizeMode="contain" style={{ width, height, ...(size === 'showcase' ? { transform: [{ translateY: 12 }] } : {}) }} />
+    <Image source={source} resizeMode="contain" resizeMethod="resize" fadeDuration={0} style={{ width, height, ...(size === 'showcase' ? { transform: [{ translateY: 12 }] } : {}) }} />
   </View>;
 }
 

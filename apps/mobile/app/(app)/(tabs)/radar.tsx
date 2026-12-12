@@ -99,17 +99,10 @@ export default function RadarScreen() {
       if (sequence !== loadSequence.current) return;
       setAlertsLoadFailed(results[1].status === "rejected");
       setSectionError([results[1].status === "rejected" ? "Alerts couldn’t refresh." : "", results[2].status === "rejected" ? "Membership details couldn’t refresh." : ""].filter(Boolean).join(" "));
-      let nextPreferences = results[0].status === "fulfilled" ? results[0].value : null;
+      const nextPreferences = results[0].status === "fulfilled" ? results[0].value : null;
       if (!nextPreferences) setError("Alert preferences couldn’t refresh. Try again.");
       if (sequence !== loadSequence.current) return;
-      if (nextPreferences && preferenceMutationAtStart === preferenceMutationEpoch.current) {
-        if (!nextPreferences.notificationPreferences.onSite.enabled) {
-          nextPreferences = await api.updateMemberPreferences({ notificationPreferences: { onSite: { enabled: true } } });
-          if (sequence !== loadSequence.current || preferenceMutationAtStart !== preferenceMutationEpoch.current) return;
-        }
-        setPreferences(nextPreferences);
-      }
-      if (nextPreferences && !initialDestinationChosen.current) {
+      if (nextPreferences && preferenceMutationAtStart === preferenceMutationEpoch.current && !initialDestinationChosen.current) {
         initialDestinationChosen.current = true;
         if (requestedSection !== "matches" && radarSetupNeeded(nextPreferences)) setView("settings");
       }
@@ -292,8 +285,8 @@ export default function RadarScreen() {
     </Pressable> : null}
     {view === "settings" && preferences.entitlements?.alertAreaLimit !== 0 ? <View style={styles.setupSummary}><View style={styles.signalMarker} /><View style={styles.flex}><Text style={styles.cardTitle}>{setupStatus.title}</Text><Text style={styles.muted}>{setupStatus.detail}</Text></View></View> : null}
     {view === "matches" && pushReadiness === "Setup needed" ? <View style={styles.compactNotice}>
-      <Text style={[styles.noticeText, styles.flex]}>Push notifications need attention</Text>
-      <TextAction label="FIX" onPress={() => { setFocusNotifications(true); setView("settings"); screenScroll.current?.scrollTo({ y: 0, animated: false }); }} />
+      <Text style={[styles.noticeText, styles.flex]}>{pushPermission === "denied" ? "Phone alerts are off" : "Phone alerts need attention"}</Text>
+      <TextAction label="Review" onPress={() => { setFocusNotifications(true); setView("settings"); screenScroll.current?.scrollTo({ y: 0, animated: false }); }} />
     </View> : null}
     {error ? <ErrorState message={error} onRetry={() => void load(true)} /> : null}
     {sectionError ? <ErrorState message={sectionError} onRetry={() => void load(true)} /> : null}
@@ -608,6 +601,12 @@ function WatchlistView({ pushNeedsAttention, pushRecoveryAction, onRecoverPush, 
 
   return <View onLayout={(event) => onLayout(event.nativeEvent.layout.y)} style={styles.preferences}>
     <View style={styles.section}>
+      <SectionTitle>Locations</SectionTitle>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Edit locations, ${locationLabel}`} disabled={saving} onPress={() => { Keyboard.dismiss(); setAddingState(false); setStateQuery(""); setLocationsOpen(true); }} style={styles.locationSummary}>
+        <Text style={[styles.listTitle, styles.flex]}>{locationLabel}</Text><Text style={styles.chevron}>›</Text>
+      </Pressable>
+    </View>
+    <View style={styles.section}>
     <SectionTitle>Bottles</SectionTitle>
     <View style={styles.choiceRow}><Choice disabled={saving} selected={preferences.alertMode === "specific_bottles"} label="Specific bottles" onPress={() => void onSave({ alertMode: "specific_bottles" })} /><Choice disabled={saving} selected={preferences.alertMode === "anything_notable"} label="All notable bottles" onPress={() => void onSave({ alertMode: "anything_notable" })} /></View>
     <Text style={styles.muted}>{preferences.alertMode === "anything_notable" ? "Any bottle in your selected tiers." : "Your bottle list and selected tiers must both match."}</Text>
@@ -617,15 +616,12 @@ function WatchlistView({ pushNeedsAttention, pushRecoveryAction, onRecoverPush, 
 
     {showTierHelp ? <Text style={styles.muted}>Unicorn · exceptionally hard to find{"\n"}Allocated · distributed in restricted quantities{"\n"}Limited · limited releases</Text> : null}
     </View>
-    <View style={styles.section}>
-      <SectionTitle>Locations</SectionTitle>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Edit locations, ${locationLabel}`} disabled={saving} onPress={() => { Keyboard.dismiss(); setAddingState(false); setStateQuery(""); setLocationsOpen(true); }} style={styles.locationSummary}>
-        <Text style={[styles.listTitle, styles.flex]}>{locationLabel}</Text><Text style={styles.chevron}>›</Text>
-      </Pressable>
-    </View>
     <View onLayout={(event) => onNotificationsLayout(event.nativeEvent.layout.y)} style={styles.section}>
     <SectionTitle>Notifications</SectionTitle>
     <OpenSection>
+      <ToggleRow label="Radar inbox" detail="Keep matching alerts in the app and on the website" disabled={saving}
+        value={preferences.notificationPreferences.onSite.enabled}
+        onValueChange={async (enabled) => Boolean(await onSave({ notificationPreferences: { onSite: { enabled } } }))} />
       {pushNeedsAttention ? <View style={styles.toggleRow}><View style={styles.flex}><Text style={styles.listTitle}>Push Notifications</Text><Text style={styles.muted}>{pushDetail}</Text></View><TextAction label={pushBusy ? "WORKING…" : pushRecoveryAction === "settings" ? "OPEN SETTINGS" : "RETRY"} disabled={saving || pushBusy} onPress={onRecoverPush} /></View>
         : <ToggleRow label="Push Notifications" detail={pushDetail} disabled={saving || pushBusy} value={Boolean(pushStatus?.enabled && pushStatus.currentDeviceRegistered !== false && pushPermission === "granted" && !pushError)} onValueChange={onTogglePush} />}
       {groupedPush ? <>

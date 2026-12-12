@@ -206,7 +206,7 @@ export default function RewardsScreen() {
         ) : null}
         {points && !points.redemptionEligible ? (
           <Text style={s.muted}>
-            Earn points on any plan. Free members can earn a month of Standard; other rewards require membership.
+            Earn points on any plan. Free members can earn a month of Standard access. No payment or automatic renewal. Other rewards require membership.
           </Text>
         ) : null}
         {points && !points.redemptionEligible ? (

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
 import { CoverageExplorer } from "@/components/coverage/CoverageExplorer";
-import { readCurrentCoverageContract } from "@/lib/coverage-server";
+import { US_STATE_OPTIONS } from "@/lib/coverage-model";
 
 export const revalidate = 60;
 
@@ -21,14 +21,14 @@ export default async function CoveragePage({
 }: {
   searchParams: Promise<{ state?: string | string[] }>;
 }) {
-  const [contract, params] = await Promise.all([readCurrentCoverageContract(), searchParams]);
+  const params = await searchParams;
   const requestedState = Array.isArray(params.state) ? params.state[0] : params.state;
-  const initialStateCode = typeof requestedState === "string" ? requestedState.trim().toUpperCase() : "NC";
+  const initialStateCode = typeof requestedState === "string" ? requestedState.trim().toUpperCase() : "";
 
   return (
     <>
       <Navigation />
-      <CoverageExplorer contract={contract} initialStateCode={initialStateCode} />
+      <CoverageExplorer options={US_STATE_OPTIONS} initialStateCode={initialStateCode} />
       <Footer />
     </>
   );

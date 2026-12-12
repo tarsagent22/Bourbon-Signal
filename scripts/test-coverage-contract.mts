@@ -626,6 +626,20 @@ const searchCoverageInputs = {
   asOf: "2026-08-02T14:00:00.000Z",
 };
 
+const cities = [
+  ["MIAMI", "1 Main St"], ["Miami", "2 Main St"], ["North Miami", "3 Main St"],
+  ["Estero", "4 Tamiami Trail"], ["Angier", "5 N Raleigh St"], ["Raleigh", "6 Main St"],
+].map(([city, address], i) => ({ ...searchLocations[0], id: "store-" + i, name: "Same Chain", city, address }));
+const findCity = (query: string) => searchCoverageTargets({
+  ...searchCoverageInputs, locations: cities, drops: [], stateCode: "IL", query,
+});
+const miami = findCity("miami");
+assert.deepEqual(miami.filter(row => row.kind === "city").map(row => row.label), ["Miami"]);
+assert.deepEqual(miami.filter(row => row.kind === "store").map(row => row.address).sort(), ["1 Main St", "2 Main St"]);
+assert.deepEqual(findCity("Raleigh").filter(row => row.kind === "store").map(row => row.city), ["Raleigh"]);
+assert.equal(findCity("N Raleigh St").find(row => row.kind === "store")?.city, "Angier");
+assert.equal(findCity("Tamiami Trail").find(row => row.kind === "store")?.city, "Estero");
+
 const partialCity = searchCoverageTargets({
   stateCode: "IL",
   query: "Springfield",

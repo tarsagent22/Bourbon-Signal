@@ -13,11 +13,11 @@ export default function HeroSection({ appFunnel = false }: { appFunnel?: boolean
   return (
     <section
       ref={ref}
-      className={`home-hero ${isSignedIn ? "signed-in" : ""} relative flex items-end justify-center overflow-hidden`}
+      className={`home-hero ${appFunnel ? "app-landing" : ""} ${isSignedIn ? "signed-in" : ""} relative flex items-end justify-center overflow-hidden`}
       style={{
-        height: "100vh",
-        minHeight: "720px",
-        maxHeight: "980px",
+        height: appFunnel ? "65svh" : "100vh",
+        minHeight: appFunnel ? "520px" : "720px",
+        maxHeight: appFunnel ? "670px" : "980px",
         backgroundColor: "#090806",
       }}
     >
@@ -25,6 +25,7 @@ export default function HeroSection({ appFunnel = false }: { appFunnel?: boolean
         @media(max-width:767px){
           .home-hero{height:78svh!important;min-height:580px!important;max-height:720px!important}
           .home-hero.signed-in{height:60svh!important;min-height:480px!important;max-height:560px!important}
+          .home-hero.app-landing{height:56svh!important;min-height:400px!important;max-height:525px!important}
           .home-hero-content h1{font-size:32px!important;line-height:1.08!important;max-width:320px!important;white-space:normal!important}
           .home-hero-content p{font-size:15px!important;line-height:1.5!important;max-width:330px!important}
           .home-hero-features{display:none!important}
@@ -119,7 +120,7 @@ export default function HeroSection({ appFunnel = false }: { appFunnel?: boolean
               paddingInline: "8px",
             }}
           >
-            Find the bourbon you&apos;re looking for.
+            See recent bottle reports where you shop.
           </p>
         </ScrollReveal>
 
@@ -178,7 +179,7 @@ export default function HeroSection({ appFunnel = false }: { appFunnel?: boolean
 
         {appFunnel ? <ScrollReveal delay={150}><div style={{ display: "grid", justifyItems: "center", gap: 12 }}>
               <AppDownloadCTA />
-              <a href="/coverage" style={{ color: "var(--color-cream, #F5EDD6)", fontSize: 14, textUnderlineOffset: 4 }}>Check coverage near me</a>
+              <a href="/coverage" style={{ color: "var(--color-cream, #F5EDD6)", fontSize: 14, textUnderlineOffset: 4 }}>Check my area</a>
             </div></ScrollReveal> : !isSignedIn ? (
           <ScrollReveal delay={150}>
             <div

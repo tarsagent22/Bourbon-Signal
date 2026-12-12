@@ -68,10 +68,10 @@ test("preference refreshes cannot overwrite a mutation that starts or finishes i
 
 test("phone recovery retains action-specific retry and removes ambiguous count badges", () => {
   const radar = readScreen("radar");
-  assert.match(radar, /Push notifications need attention/);
+  assert.match(radar, /pushPermission === "denied" \? "Phone alerts are off"/);
   assert.doesNotMatch(radar, /item\.key === "matches" && alerts\.unreadCount/);
-  assert.doesNotMatch(radar, /ToggleRow label="Radar inbox"/);
-  assert.match(radar, /onSite: \{ enabled: true \}/);
+  assert.match(radar, /ToggleRow label="Radar inbox"[\s\S]*onSite: \{ enabled \}/);
+  assert.doesNotMatch(radar, /onSite: \{ enabled: true \}/, "opening Radar preserves an explicitly disabled inbox");
   assert.match(radar, /pushRecoveryAction === "retry-disable"[\s\S]*togglePush\(false\)/);
   assert.match(radar, /Linking\.openSettings/);
 });

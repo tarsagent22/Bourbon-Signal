@@ -81,7 +81,7 @@
     "test:native-thin-slice": "node --no-warnings --experimental-strip-types scripts/test-native-thin-slice.mts && npm run test:bottle-profile && npm run test:collection-history",
     "test:native-post-composer": "node --no-warnings --experimental-strip-types --test scripts/test-native-post-composer.mts",
     "verify:mobile": "npm --prefix apps/mobile ci && node --test scripts/test-expo-zod-compatibility.mjs && npm --prefix apps/mobile run verify",
-    "test:main-feed-composer": "node --no-warnings --experimental-strip-types scripts/test-main-feed-composer.mts",
+    "test:main-feed-composer": "node --no-warnings --experimental-strip-types scripts/test-main-feed-composer.mts && tsx scripts/test-public-marketing-feed.ts",
     "test:campaign-click-tracking": "node --no-warnings --experimental-strip-types scripts/test-campaign-click-tracking.mts",
     "test:public-acquisition-ctas": "node --no-warnings --experimental-strip-types scripts/test-public-acquisition-ctas.mts",
     "test:signal-points:postgres": "node --no-warnings --experimental-strip-types scripts/test-signal-points-postgres.mts",

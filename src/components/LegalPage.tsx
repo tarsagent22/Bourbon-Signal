@@ -11,11 +11,12 @@ interface LegalPageProps {
   title: string;
   eyebrow?: string;
   updated: string;
+  actions?: React.ReactNode;
   intro: string;
   sections: LegalSection[];
 }
 
-export default function LegalPage({ title, eyebrow = "Legal", updated, intro, sections }: LegalPageProps) {
+export default function LegalPage({ title, eyebrow = "Legal", updated, intro, sections, actions }: LegalPageProps) {
   return (
     <>
       <Navigation />
@@ -65,6 +66,7 @@ export default function LegalPage({ title, eyebrow = "Legal", updated, intro, se
           >
             {intro}
           </p>
+          {actions}
 
           <div style={{ display: "grid", gap: 28 }}>
             {sections.map((section) => (
@@ -120,7 +122,7 @@ export default function LegalPage({ title, eyebrow = "Legal", updated, intro, se
               lineHeight: 1.65,
             }}
           >
-            Questions about this policy or these terms? Contact Bourbon Signal support at{" "}
+            {actions ? "Email us at " : "Questions about this policy or these terms? Contact Bourbon Signal support at "}
             <a href="mailto:support@bourbonsignal.com" style={{ color: "var(--color-accent-gold)" }}>
               support@bourbonsignal.com
             </a>

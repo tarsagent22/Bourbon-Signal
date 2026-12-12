@@ -713,6 +713,7 @@ export function derivePublicDropEvidence(
   drops: readonly PublicDropEvidenceInput[],
   asOf?: string | number | Date,
   options: PublicDropEligibilityOptions = {},
+  onlyState?: string,
 ) {
   const byState = new Map<string, StateEvidenceBucket>();
   const eligibilityOptions = { ...options, asOf: asOf ?? options.asOf };
@@ -720,7 +721,7 @@ export function derivePublicDropEvidence(
   for (const input of drops) {
     const drop = normalizePublicDropEvidenceInput(input);
     const state = stateCode(drop);
-    if (!state || !isPublicDropFeedEligible(drop, eligibilityOptions)) continue;
+    if (!state || (onlyState && state !== onlyState) || !isPublicDropFeedEligible(drop, eligibilityOptions)) continue;
     const bucket = byState.get(state) || {
       nodes: [],
       freshPublicSignalCount: 0,
