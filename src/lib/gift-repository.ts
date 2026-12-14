@@ -107,7 +107,8 @@ function rowToGift(row: Row): GiftOrderRecord {
     expiryReconciledAt: nullableText(row.expiry_reconciled_at),
     adverseReconciledAt: nullableText(row.adverse_reconciled_at),
     createdAt: text(row.created_at),
-    updatedAt: text(row.updated_at),
+    // Keep the microseconds needed for exact reconciliation checks. JS Date rounds to milliseconds.
+    updatedAt: text(row.exact_updated_at ?? row.updated_at),
   };
 }
 
@@ -179,7 +180,7 @@ export class GiftRepository {
 
   async readForAdverseReconciliation(orderId: string) {
     const rows = await this.sql.query(
-      `SELECT orders.*, reservations.founder_number,
+      `SELECT orders.*, orders.updated_at::text AS exact_updated_at, reservations.founder_number,
          COALESCE(orders.redeemed_by_user_id, claims.user_id) AS redeemed_by_user_id,
          COALESCE(orders.redeemed_by_email, claims.verified_email) AS redeemed_by_email
        FROM gift_orders orders
@@ -241,9 +242,29 @@ export class GiftRepository {
     return rows[0] ? { order: rowToGift(rows[0]), claimToken: token } : null;
   }
 
-  async claimFounderCheckout(orderId: string, purchaserUserId: string) {
+  async claimFounderCheckout(orderId: string, purchaserUserId: string, recipientUserId?: string) {
     const token = claimToken();
-    const rows = await this.sql.query(`SELECT * FROM claim_founder_gift_checkout($1,$2,$3)`, [orderId, purchaserUserId, token]) as Row[];
+    // Serialize competing browser tabs before checking for another reservation.
+    const [, rows] = await this.sql.transaction(tx => [
+      tx.query(`SELECT pg_advisory_xact_lock(hashtext('founder-gift-checkout'))`),
+      tx.query(`SELECT claim.* FROM (
+          SELECT id FROM gift_orders target WHERE id = $1 AND purchaser_user_id = $2
+            AND NOT EXISTS (
+              SELECT 1 FROM founder_spot_reservations
+              WHERE user_id = $4 AND status IN ('reserved', 'assigned')
+            )
+            AND NOT EXISTS (
+              SELECT 1 FROM gift_orders other
+              WHERE other.id <> target.id AND other.gift_plan = 'founder_lifetime_gift'
+                AND (other.recipient_email = target.recipient_email OR other.purchaser_user_id = $2)
+                AND (other.payment_status = 'checkout_open'
+                  OR (other.payment_status = 'pending' AND other.checkout_claimed_at >= NOW() - INTERVAL '15 minutes')
+                  OR (other.payment_status = 'funded' AND other.recipient_email = target.recipient_email))
+            )
+          FOR UPDATE
+        ) eligible CROSS JOIN LATERAL claim_founder_gift_checkout(eligible.id,$2,$3) claim`,
+        [orderId, purchaserUserId, token, recipientUserId || null]),
+    ], { isolationLevel: "ReadCommitted" }) as Row[][];
     if (!rows[0]) return null;
     const order = await this.readForPurchaser(orderId, purchaserUserId);
     return order ? { order, claimToken: token, founderNumber: Number(rows[0].founder_number) } : null;
@@ -259,9 +280,9 @@ export class GiftRepository {
       ),
       transaction.query(
         `INSERT INTO gift_payment_attempts (gift_order_id, checkout_attempt, checkout_session_id)
-         SELECT id, checkout_attempt, $4 FROM gift_orders
-         WHERE id = $1 AND purchaser_user_id = $2 AND stripe_checkout_session_id = $4
-         ON CONFLICT (gift_order_id, checkout_attempt) DO NOTHING`, [orderId, purchaserUserId, claim, sessionId],
+         SELECT id, checkout_attempt, $3 FROM gift_orders
+         WHERE id = $1 AND purchaser_user_id = $2 AND stripe_checkout_session_id = $3
+         ON CONFLICT (gift_order_id, checkout_attempt) DO NOTHING`, [orderId, purchaserUserId, sessionId],
       ),
     ], { isolationLevel: "Serializable" }) as Row[][];
     return results[0]?.[0] ? rowToGift(results[0][0]) : null;
@@ -295,7 +316,7 @@ export class GiftRepository {
   async releaseCheckoutClaim(orderId: string, purchaserUserId: string, token: string) {
     await this.sql.transaction((transaction) => [
       transaction.query(
-        `UPDATE gift_orders SET checkout_claim_token = NULL, checkout_claimed_at = NULL, updated_at = NOW()
+        `UPDATE gift_orders SET checkout_claim_token = NULL, checkout_claimed_at = NULL, checkout_attempt = checkout_attempt + 1, updated_at = NOW()
          WHERE id = $1 AND purchaser_user_id = $2 AND checkout_claim_token = $3 AND stripe_checkout_session_id IS NULL`,
         [orderId, purchaserUserId, token],
       ),
@@ -354,7 +375,7 @@ export class GiftRepository {
 
   async recordDisputeEvent(input: { orderId: string; stripeEventId: string; state: "open" | "won" | "lost" }) {
     const rows = await this.sql.query(
-      `SELECT disputed.*, reservations.founder_number,
+      `SELECT disputed.*, disputed.updated_at::text AS exact_updated_at, reservations.founder_number,
          COALESCE(disputed.redeemed_by_user_id, claims.user_id) AS redeemed_by_user_id,
          COALESCE(disputed.redeemed_by_email, claims.verified_email) AS redeemed_by_email
        FROM record_gift_dispute($1,$2,$3) disputed
@@ -377,14 +398,19 @@ export class GiftRepository {
     const version = input.order.redemptionTokenKeyVersion || "v1";
     const hash = giftRedemptionTokenHash(input.token, process.env, version);
     const token = claimToken();
-    const rows = await this.sql.query(
-      `SELECT claimed.*, reservations.founder_number, claims.claim_token AS durable_claim_token,
-         claims.status AS durable_claim_status, claims.activation_started_at AS durable_activation_started_at
-       FROM claim_gift_redemption($1,$2,$3,$4,$5) claimed
-       LEFT JOIN founder_spot_reservations reservations ON reservations.gift_order_id = claimed.id
-       JOIN gift_redemption_recipients claims ON claims.gift_order_id = claimed.id`,
-      [input.order.id, hash, input.userId, input.verifiedEmail, token],
-    ) as Row[];
+    // The first statement's snapshot cannot see a newly inserted claim in a join.
+    const [, rows] = await this.sql.transaction(tx => [
+      tx.query(`SELECT id FROM claim_gift_redemption($1,$2,$3,$4,$5)`,
+        [input.order.id, hash, input.userId, input.verifiedEmail, token]),
+      tx.query(
+        `SELECT orders.*, reservations.founder_number, claims.claim_token AS durable_claim_token,
+           claims.status AS durable_claim_status, claims.activation_started_at AS durable_activation_started_at
+         FROM gift_orders orders
+         LEFT JOIN founder_spot_reservations reservations ON reservations.gift_order_id = orders.id
+         JOIN gift_redemption_recipients claims ON claims.gift_order_id = orders.id
+         WHERE orders.id = $1 AND claims.user_id = $2 AND claims.verified_email = LOWER($3)`,
+        [input.order.id, input.userId, input.verifiedEmail]),
+    ]) as Row[][];
     return rows[0] ? {
       order: rowToGift(rows[0]), claimToken: text(rows[0].durable_claim_token),
       claimStatus: text(rows[0].durable_claim_status), activationStartedAt: nullableText(rows[0].durable_activation_started_at),
@@ -533,7 +559,7 @@ export class GiftRepository {
 
   async listExpiredAnnualAccess(limit = 100) {
     const rows = await this.sql.query(
-      `SELECT * FROM gift_orders WHERE redeemed_at IS NOT NULL AND access_expires_at <= NOW() AND expiry_reconciled_at IS NULL
+      `SELECT *, updated_at::text AS exact_updated_at FROM gift_orders WHERE redeemed_at IS NOT NULL AND access_expires_at <= NOW() AND expiry_reconciled_at IS NULL
        AND gift_plan IN ('standard_annual_gift','barrel_annual_gift') ORDER BY access_expires_at LIMIT $1`, [limit],
     ) as Row[];
     return rows.map(rowToGift);
@@ -545,7 +571,7 @@ export class GiftRepository {
 
   async listUnreconciledAdverse(limit = 100) {
     const rows = await this.sql.query(
-      `SELECT orders.*, reservations.founder_number,
+      `SELECT orders.*, orders.updated_at::text AS exact_updated_at, reservations.founder_number,
          COALESCE(orders.redeemed_by_user_id, claims.user_id) AS redeemed_by_user_id,
          COALESCE(orders.redeemed_by_email, claims.verified_email) AS redeemed_by_email
        FROM gift_orders orders

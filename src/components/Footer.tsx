@@ -1,7 +1,7 @@
 "use client";
 
 const footerLinks = [
-  { label: "Gift help", href: "/gift" },
+  { label: "Gift a lifetime membership", href: "/gift" },
   { label: "FAQ", href: "/#faq" },
   { label: "Privacy", href: "/legal/privacy" },
   { label: "Terms", href: "/legal/terms" },

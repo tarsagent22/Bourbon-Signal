@@ -12,6 +12,7 @@ export type FounderAllocationMetadata = {
 
 export type FounderAllocationUser = {
   id: string;
+  emailAddresses?: { emailAddress: string }[];
   publicMetadata?: FounderAllocationMetadata | null;
 };
 

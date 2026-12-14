@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { resolveSignUpRedirect, contextualProductHref } from "../src/lib/growth-events.ts";
 
+const giftReturn = "/gift/redeem/" + "a".repeat(43);
+assert.equal(resolveSignUpRedirect(giftReturn, "paid"), giftReturn);
+assert.equal(resolveSignUpRedirect("/gift?registration=1", "paid"), "/gift");
+assert.equal(resolveSignUpRedirect("/gift/redeem/invalid", "paid"), "/welcome");
 assert.equal(resolveSignUpRedirect(null, null), "/welcome");
 assert.equal(resolveSignUpRedirect("/release-radar?source=release_radar", null), "/welcome", "generic signup destinations must complete Welcome first");
 assert.equal(resolveSignUpRedirect("//evil.example", "paid"), "/welcome");

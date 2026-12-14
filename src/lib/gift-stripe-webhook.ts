@@ -1,6 +1,6 @@
 import "server-only";
 import Stripe from "stripe";
-import { isGiftPurchase } from "@/lib/gifts";
+import { GIFT_PLANS, isGiftPurchase } from "@/lib/gifts";
 import { createGiftRepository } from "@/lib/gift-repository";
 import { activateMembership, reactivateDirectFounderMembership, reactivateGiftMembershipIfEligible, revokeGiftMembershipIfCurrent, revokeDirectFounderMembershipIfCurrent } from "@/lib/membership-server";
 import { DIRECT_STRIPE_PRICE_IDS } from "@/lib/stripe-plans";
@@ -101,6 +101,18 @@ export async function handleGiftStripeEvent(stripe: Stripe, event: Stripe.Event)
       await repository.recordEvent(orderId, event.id, "payment_waiting");
       return true;
     }
+    const order = await repository.readById(orderId);
+    if (!order) throw new Error("Unknown gift order");
+    if (order.giftPlan === "founder_lifetime_gift") {
+      const plan = GIFT_PLANS.founder_lifetime_gift;
+      const items = await stripe.checkout.sessions.listLineItems(session.id, { limit: 2 });
+      if (session.payment_status !== "paid" || session.mode !== "payment" || !session.payment_intent
+        || session.metadata?.gift_plan !== plan.id || session.metadata?.purchaser_user_id !== order.purchaserUserId
+        || session.currency !== "usd" || session.amount_total !== plan.amountCents || items.has_more
+        || items.data.length !== 1 || items.data[0].quantity !== 1 || items.data[0].price?.id !== plan.priceId) {
+        throw new Error("Lifetime gift payment does not match the order");
+      }
+    }
     const paymentIntentId = stringValue(session.payment_intent);
     const charge = await chargeForPaymentIntent(stripe, paymentIntentId);
     const funded = await repository.fund({
@@ -141,10 +153,8 @@ export async function handleGiftStripeEvent(stripe: Stripe, event: Stripe.Event)
     const paymentIntent = event.data.object as Stripe.PaymentIntent;
     if (!isGiftPurchase(paymentIntent.metadata)) return false;
     const orderId = orderIdFromMetadata(paymentIntent.metadata);
-    if (orderId) await repository.recordPaymentState({
-      orderId, stripeEventId: event.id, eventType: event.type, status: "failed",
-      checkoutAttempt: checkoutAttemptFromMetadata(paymentIntent.metadata),
-    });
+    // A declined card can be retried on the same open Checkout session.
+    if (orderId) await repository.recordEvent(orderId, event.id, "payment_attempt_failed");
     return true;
   }
 

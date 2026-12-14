@@ -163,7 +163,9 @@ export function resolveSignUpRedirect(value: unknown, intent: unknown = null) {
   if (intent !== "paid" || typeof value !== "string" || !value.startsWith("/") || value.startsWith("//")) return "/welcome";
   try {
     const parsed = new URL(value, "https://www.bourbonsignal.com");
-    if (parsed.origin !== "https://www.bourbonsignal.com" || parsed.pathname !== "/checkout/continue") return "/welcome";
+    if (parsed.origin !== "https://www.bourbonsignal.com") return "/welcome";
+    if (/^\/gift(?:\/redeem\/[A-Za-z0-9_-]{40,100})?$/.test(parsed.pathname)) return parsed.pathname;
+    if (parsed.pathname !== "/checkout/continue") return "/welcome";
     if (!PAID_SIGNUP_PLANS.has(parsed.searchParams.get("plan") || "")) return "/welcome";
     return `${parsed.pathname}${parsed.search}`;
   } catch {

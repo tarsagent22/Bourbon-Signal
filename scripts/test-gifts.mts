@@ -172,9 +172,9 @@ assert.match(repository, /listUnreconciledAdverse[\s\S]*dispute_status = 'won'/,
 assert.match(repository, /markAdverseReconciled[\s\S]*updated_at = \$2[\s\S]*RETURNING id/, "adverse reconciliation completion must use a compare-and-set transition");
 
 const checkout = read("src/app/api/gifts/checkout/route.ts");
-assert.match(checkout, /status: 410/);
-assert.match(checkout, /Existing gifts can still be redeemed/);
-assert.doesNotMatch(checkout, /checkout.sessions.create|new Stripe/);
+assert.match(checkout, /GIFT_PLANS.founder_lifetime_gift/);
+assert.match(checkout, /validateGiftStripePrice[\s\S]*claimFounderCheckout[\s\S]*checkout.sessions.create/);
+assert.doesNotMatch(checkout, /annual_gift|mode: "subscription"/);
 
 const webhook = read("src/app/api/webhooks/stripe/route.ts");
 const giftWebhook = read("src/lib/gift-stripe-webhook.ts");
@@ -287,18 +287,18 @@ assert.match(alertDelivery, /giftMaintenanceDue = scheduledRun[\s\S]*!alertExecu
   "shared alert dry-run and monitor requests must never enter gift mutation workers");
 
 const giftPage = read("src/app/gift/page.tsx");
-assert.match(giftPage, /\$6\/month/);
-assert.match(giftPage, /Existing gift memberships and redemption links remain valid/);
-assert.doesNotMatch(giftPage, /\/api\/gifts\/checkout|\$30|\$50|\$60/);
+assert.match(giftPage, /GIFT_PLANS.founder_lifetime_gift/);
+assert.match(giftPage, /\/api\/gifts\/orders[\s\S]*\/api\/gifts\/checkout/);
+assert.doesNotMatch(giftPage, /annual_gift/);
 const redemptionPage = read("src/app/gift/redeem/[token]/page.tsx");
 assert.match(redemptionPage, /redirect_url/);
 assert.match(redemptionPage, /no-store/);
 const statusPage = read("src/app/gift/status/page.tsx");
 assert.match(statusPage, /\/api\/gifts\/status/);
 const footer = read("src/components/Footer.tsx");
-assert.match(footer, /label:\s*["']Gift help["'],\s*href:\s*["']\/gift["']/);
+assert.match(footer, /label:\s*["']Gift a lifetime membership["'],\s*href:\s*["']\/gift["']/);
 const pricing = read("src/app/pricing/PricingPageClient.tsx");
-assert.doesNotMatch(pricing, />Gift Bourbon Signal</);
+assert.match(pricing, /href="\/gift"/);
 
 const migration = read("scripts/migrate-app-storage.mjs");
 assert.match(migration, /gift-schema\.sql/);

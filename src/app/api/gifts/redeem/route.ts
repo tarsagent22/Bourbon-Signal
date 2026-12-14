@@ -22,6 +22,12 @@ export async function POST(request: NextRequest) {
   const pending = await repository.readForRedemptionToken(token);
   if (!pending) return NextResponse.json({ error: "This gift is invalid or unavailable." }, { status: 404, headers: PRIVATE_HEADERS });
   if (pending.purchaserUserId === userId) return NextResponse.json({ error: "The purchaser cannot redeem their own gift." }, { status: 409, headers: PRIVATE_HEADERS });
+  if (pending.paymentStatus !== "funded" || pending.refundedAt || pending.disputedAt) {
+    return NextResponse.json({ error: "This gift is unavailable. Please contact support." }, { status: 409, headers: PRIVATE_HEADERS });
+  }
+  if (primary.emailAddress.trim().toLowerCase() !== pending.recipientEmail) {
+    return NextResponse.json({ error: "Sign in with the email address that received this gift." }, { status: 409, headers: PRIVATE_HEADERS });
+  }
   const currentTier = await resolveServerEffectiveMembershipTier(user.publicMetadata);
   const currentGiftOrderId = typeof user.publicMetadata.giftOrderId === "string" ? user.publicMetadata.giftOrderId : null;
   const currentGiftVersion = typeof user.publicMetadata.giftEntitlementVersion === "string"

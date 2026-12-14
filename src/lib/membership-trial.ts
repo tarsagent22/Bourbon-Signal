@@ -35,6 +35,7 @@ export function hasActiveGiftMembership(publicMetadata: Metadata, now = new Date
   const plan = text(publicMetadata, "plan") || text(publicMetadata, "billingPlan");
   const status = text(publicMetadata, "membershipStatus").toLowerCase();
   const isLifetimeGift = Boolean(text(publicMetadata, "giftOrderId")) && ["bib_lifetime", "lifetime"].includes(plan);
+  if (isLifetimeGift && status === "lifetime") return true;
   if ((!plan.startsWith("gift_") && !isLifetimeGift) || !["active", "trialing"].includes(status)) return false;
   const expiry = Date.parse(text(publicMetadata, "giftAccessExpiresAt"));
   return !Number.isFinite(expiry) || expiry > now.getTime();

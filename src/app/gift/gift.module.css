@@ -1,0 +1,40 @@
+.gift {
+  max-width: 1060px;
+  min-height: 78vh;
+  padding: 144px 28px 80px;
+  margin: auto;
+  display: grid;
+  grid-template-columns: 1fr 1.1fr;
+  align-items: start;
+  gap: clamp(32px, 7vw, 90px);
+  color: var(--color-cream);
+}
+.gift header { padding-top: 24px; }
+.gift h1, .gift h2, .gift .price { font-family: var(--font-playfair), Georgia, serif; line-height: 1.09; }
+.gift h1 { font-size: clamp(40px, 5vw, 62px); margin: 16px 0 22px; }
+.gift h2 { font-size: 32px; }
+.gift p, .card p { font-size: 16px; line-height: 1.6; color: #c6b9a9; margin-top: 12px; }
+.gift .kicker { color: #e6ae50; font-size: 12px; font-weight: 700; letter-spacing: .16em; }
+.gift .price { font-size: 46px; color: var(--color-cream); margin: 30px 0 18px; }
+.price span { font: 500 14px/1.5 var(--font-dm-sans, sans-serif); color: #e6b771; vertical-align: middle; display: inline-block; }
+.gift .note { margin-top: 30px; border-top: 1px solid #483829; padding-top: 20px; font-size: 14px; }
+.gift a, .card a { color: #eec47b; text-decoration: underline; text-underline-offset: 3px; }
+.card { min-width: 0; padding: clamp(22px, 3vw, 36px); background: linear-gradient(145deg,#241c13,#17130f); border: 1px solid #5b442b; border-radius: 20px; }
+.card p { font-size: 14px; }
+.card fieldset { min-width: 0; border: 0; }
+.card label { display: block; margin-top: 16px; font-size: 14px; font-weight: 600; }
+.card input, .card select, .card textarea {
+  display: block; width: 100%; min-width: 0; min-height: 46px; margin-top: 6px; padding: 10px 12px;
+  font-size: 16px; font-weight: 400; border-radius: 9px; background: #110e0a; border: 1px solid #65523d; color-scheme: dark;
+}
+.card .action { display: block; margin-top: 22px; padding: 14px; width: 100%; border-radius: 10px; background: #e2ac54; color: #211407; font-weight: 700; text-align: center; cursor: pointer; text-decoration: none; }
+.action:disabled { opacity: .65; cursor: wait; }
+.gift :focus-visible { outline: 2px solid #efc050; outline-offset: 3px; }
+.card .error { color: #ffbda7; }
+@media (max-width: 760px) {
+  .gift { grid-template-columns: minmax(0,1fr); padding: 104px 18px 52px; gap: 24px; }
+  .gift header { padding: 0; }
+  .gift .price { margin: 16px 0; font-size: 38px; }
+  .card .action { padding: 14px 8px; font-size: 15px; }
+  .gift .note { margin-top: 18px; padding-top: 14px; }
+}
