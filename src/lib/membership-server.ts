@@ -321,6 +321,7 @@ export async function revokeGiftMembershipIfCurrent(order: GiftOrderRecord) {
       giftAccessStartsAt: null,
       giftAccessExpiresAt: null,
       giftEntitlementVersion: null,
+      ...(order.giftPlan === "founder_lifetime_gift" ? { founderNumber: null } : {}),
       membershipUpdatedAt: new Date().toISOString(),
     },
   });

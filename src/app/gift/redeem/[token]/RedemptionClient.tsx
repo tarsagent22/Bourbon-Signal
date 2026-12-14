@@ -1,23 +1,54 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
+import styles from "../../gift.module.css";
 
 export default function RedemptionClient({ token, redirectUrl }: { token: string; redirectUrl: string }) {
-  const router = useRouter();
-  const { isLoaded, isSignedIn } = useAuth();
+  const { isLoaded, isSignedIn, user } = useAuth();
   const [pending, setPending] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [founder, setFounder] = useState(false);
+  const destination = encodeURIComponent(redirectUrl);
+
   async function redeem() {
-    if (!isLoaded) return;
-    if (!isSignedIn) { router.push(`/sign-in?redirect_url=${encodeURIComponent(redirectUrl)}`); return; }
-    if (pending) return;
+    if (!isLoaded || !isSignedIn || pending) return;
     setPending(true);
-    const response = await fetch("/api/gifts/redeem", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) });
-    const result = await response.json() as { error?: string; founderNumber?: number | null; accessExpiresAt?: string | null };
-    if (!response.ok) { setMessage(result.error || "This gift cannot be redeemed."); setPending(false); return; }
-    setMessage(result.founderNumber ? `Gift redeemed. Founder #${result.founderNumber} is yours.` : result.accessExpiresAt ? `Gift redeemed through ${new Date(result.accessExpiresAt).toLocaleDateString()}.` : "Gift redeemed.");
+    setError("");
+    try {
+      const response = await fetch("/api/gifts/redeem", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }),
+      });
+      const result = await response.json();
+      if (!response.ok) { setError(result.error || "We couldn’t redeem this gift."); return; }
+      setFounder(Boolean(result.founderNumber));
+      setSuccess(result.founderNumber ? `You’re Founder #${result.founderNumber}. Your lifetime membership is active.`
+        : result.accessExpiresAt ? `Your membership is active through ${new Date(result.accessExpiresAt).toLocaleDateString()}.` : "Your gift is active.");
+      await user?.reload().catch(() => undefined);
+    } catch {
+      setError("We couldn’t confirm your gift. Please try again.");
+    } finally {
+      setPending(false);
+    }
   }
-  return <section style={{ width: "min(560px,100%)", padding: 34, border: "1px solid rgba(196,148,58,.32)", borderRadius: 24, background: "rgba(255,255,255,.035)", textAlign: "center" }}><p style={{ color: "var(--color-accent-amber)", fontWeight: 900 }}>A BOURBON SIGNAL GIFT</p><h1 style={{ margin: "14px 0", fontFamily: "var(--font-playfair)", fontSize: 46 }}>Your signal is waiting.</h1><p style={{ color: "var(--color-text-secondary)", lineHeight: 1.65 }}>Sign in or create the account whose verified primary email received the gift. Gift codes are single-use and cannot be redeemed by the purchaser.</p>{message ? <p role="status">{message}</p> : <button type="button" onClick={redeem} disabled={pending || !isLoaded} style={{ marginTop: 18, border: 0, borderRadius: 13, padding: "14px 22px", background: "var(--color-accent-amber)", color: "#17110b", fontWeight: 900 }}>{pending ? "Redeeming…" : isSignedIn ? "Redeem gift" : "Sign in to redeem"}</button>}</section>;
+
+  return <section className={styles.card} style={{ width: "min(560px,100%)", overflowWrap: "anywhere" }}>
+    <h1 style={{ fontFamily: "var(--font-playfair)", fontSize: 38 }}>{success ? "Gift redeemed" : "Redeem your gift"}</h1>
+    {success ? <>
+      <p role="status">{success}</p>
+      <a className={styles.action} href={founder ? "/settings#shipping" : "/dashboard"}>{founder ? "Claim your numbered glass" : "Go to dashboard"}</a>
+    </> : <>
+      <p>Use the account whose verified primary email received this gift. Only the recipient can redeem it.</p>
+      {!isLoaded ? <p role="status">Checking your account…</p> : isSignedIn ? <>
+        <p>Signed in as {user?.primaryEmailAddress?.emailAddress}</p>
+        <button className={styles.action} type="button" onClick={redeem} disabled={pending}>{pending ? "Redeeming…" : "Redeem gift"}</button>
+      </> : <>
+        <a className={styles.action} href={`/sign-in?signup_intent=paid&redirect_url=${destination}`}>Sign in to redeem</a>
+        <p><a href={`/sign-up?intent=paid&redirect_url=${destination}`}>Create a free account</a></p>
+      </>}
+      {error && <p className={styles.error} role="alert">{error} <a href="/support">Get help</a></p>}
+    </>}
+    <p>Already subscribed? Cancel renewal separately to avoid future charges.</p>
+  </section>;
 }

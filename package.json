@@ -85,7 +85,7 @@
     "test:campaign-click-tracking": "node --no-warnings --experimental-strip-types scripts/test-campaign-click-tracking.mts",
     "test:public-acquisition-ctas": "node --no-warnings --experimental-strip-types scripts/test-public-acquisition-ctas.mts",
     "test:signal-points:postgres": "node --no-warnings --experimental-strip-types scripts/test-signal-points-postgres.mts",
-    "test:gifts": "node --no-warnings --experimental-strip-types scripts/test-gifts.mts && node --no-warnings --experimental-strip-types scripts/test-gift-redeem-api.mts && node --no-warnings --experimental-strip-types scripts/test-gifts-postgres.mts",
+    "test:gifts": "node --no-warnings --experimental-strip-types scripts/test-gifts.mts && node --no-warnings --experimental-strip-types scripts/test-gift-redeem-api.mts && node --test scripts/test-lifetime-gift.cjs && node --no-warnings --experimental-strip-types scripts/test-gifts-postgres.mts",
     "test:sighting-manual-review": "tsx scripts/test-sighting-manual-review.mjs",
     "test:sighting-votes": "node scripts/test-sighting-votes.mjs",
     "test:costco-source": "node scripts/test-costco-source.mjs",
