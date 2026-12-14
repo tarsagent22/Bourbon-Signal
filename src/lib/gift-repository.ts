@@ -107,7 +107,8 @@ function rowToGift(row: Row): GiftOrderRecord {
     expiryReconciledAt: nullableText(row.expiry_reconciled_at),
     adverseReconciledAt: nullableText(row.adverse_reconciled_at),
     createdAt: text(row.created_at),
-    updatedAt: text(row.updated_at),
+    // Keep the microseconds needed for exact reconciliation checks. JS Date rounds to milliseconds.
+    updatedAt: text(row.exact_updated_at ?? row.updated_at),
   };
 }
 
@@ -179,7 +180,7 @@ export class GiftRepository {
 
   async readForAdverseReconciliation(orderId: string) {
     const rows = await this.sql.query(
-      `SELECT orders.*, reservations.founder_number,
+      `SELECT orders.*, orders.updated_at::text AS exact_updated_at, reservations.founder_number,
          COALESCE(orders.redeemed_by_user_id, claims.user_id) AS redeemed_by_user_id,
          COALESCE(orders.redeemed_by_email, claims.verified_email) AS redeemed_by_email
        FROM gift_orders orders
@@ -374,7 +375,7 @@ export class GiftRepository {
 
   async recordDisputeEvent(input: { orderId: string; stripeEventId: string; state: "open" | "won" | "lost" }) {
     const rows = await this.sql.query(
-      `SELECT disputed.*, reservations.founder_number,
+      `SELECT disputed.*, disputed.updated_at::text AS exact_updated_at, reservations.founder_number,
          COALESCE(disputed.redeemed_by_user_id, claims.user_id) AS redeemed_by_user_id,
          COALESCE(disputed.redeemed_by_email, claims.verified_email) AS redeemed_by_email
        FROM record_gift_dispute($1,$2,$3) disputed
@@ -558,7 +559,7 @@ export class GiftRepository {
 
   async listExpiredAnnualAccess(limit = 100) {
     const rows = await this.sql.query(
-      `SELECT * FROM gift_orders WHERE redeemed_at IS NOT NULL AND access_expires_at <= NOW() AND expiry_reconciled_at IS NULL
+      `SELECT *, updated_at::text AS exact_updated_at FROM gift_orders WHERE redeemed_at IS NOT NULL AND access_expires_at <= NOW() AND expiry_reconciled_at IS NULL
        AND gift_plan IN ('standard_annual_gift','barrel_annual_gift') ORDER BY access_expires_at LIMIT $1`, [limit],
     ) as Row[];
     return rows.map(rowToGift);
@@ -570,7 +571,7 @@ export class GiftRepository {
 
   async listUnreconciledAdverse(limit = 100) {
     const rows = await this.sql.query(
-      `SELECT orders.*, reservations.founder_number,
+      `SELECT orders.*, orders.updated_at::text AS exact_updated_at, reservations.founder_number,
          COALESCE(orders.redeemed_by_user_id, claims.user_id) AS redeemed_by_user_id,
          COALESCE(orders.redeemed_by_email, claims.verified_email) AS redeemed_by_email
        FROM gift_orders orders

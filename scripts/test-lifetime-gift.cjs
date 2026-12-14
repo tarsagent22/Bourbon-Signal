@@ -137,6 +137,13 @@ test("website gift checkout, payment, delivery, redemption and refund use the sa
   const tier = () => stubs["@/lib/server-entitlements"].resolveServerEffectiveMembershipTier(metadata);
   assert.equal(await tier(), "bottled-in-bond");
   assert.equal(stubs["@/lib/membership-trial"].hasActiveGiftMembership(metadata), true);
+  const charge = { object: "charge", id: "ch_1", metadata: paid.metadata, payment_intent: "pi_1" };
+  stripe.charges.retrieve = async id => id === charge.id ? charge : { id };
+  await event("charge.dispute.created", { object: "dispute", charge: charge.id });
+  assert.equal(await tier(), "free");
+  await event("charge.dispute.closed", { object: "dispute", charge: charge.id, status: "won" });
+  assert.equal(await tier(), "bottled-in-bond");
+  assert.equal(metadata.founderNumber, 1);
   await event("charge.refunded", { object: "charge", id: "ch_1", amount: 5000, amount_refunded: 5000, refunded: true, metadata: paid.metadata });
   assert.equal(await tier(), "free");
   assert.equal(metadata.founderNumber, null);
@@ -144,6 +151,13 @@ test("website gift checkout, payment, delivery, redemption and refund use the sa
   assert.equal((await repo.founderAvailability()).claimed, 2);
 
   userId = "buyer";
+  // Preserve the database's sub-millisecond timestamp and reject a stale reconciliation.
+  await db.query("UPDATE gift_orders SET adverse_reconciled_at = NULL, updated_at = '2026-12-14 12:00:00.123456+00' WHERE id = $1", [orderId]);
+  const [stale] = await repo.listUnreconciledAdverse();
+  await db.query("UPDATE gift_orders SET updated_at = updated_at + interval '1 microsecond' WHERE id = $1", [orderId]);
+  assert.equal(await repo.markAdverseReconciled(orderId, stale.updatedAt), false);
+  const current = await repo.readForAdverseReconciliation(orderId);
+  assert.equal(await repo.markAdverseReconciled(orderId, current.updatedAt), true);
   // A refund removes the badge but the number is retained, so a new gift cannot be redeemed.
   assert.equal((await checkout(duplicate)).status, 409);
   const scheduled = await order({ ...input, recipientEmail: "other@example.org", purchaserRequestId: "scheduled_order_id",
