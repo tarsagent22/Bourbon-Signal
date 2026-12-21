@@ -30,6 +30,7 @@ export default function AppLayout() {
       <Stack.Screen name="account/rewards" options={{ title: "Rewards & Badges", headerBackButtonDisplayMode: "minimal" }} />
       <Stack.Screen name="account/redeem" options={{ title: "Redeem reward", headerBackButtonDisplayMode: "minimal" }} />
       <Stack.Screen name="account/profile" options={{ title: "Edit profile", headerBackButtonDisplayMode: "minimal" }} />
+      <Stack.Screen name="account/executive-office" options={{ title: "Executive Office", headerBackTitle: "HQ" }} />
       <Stack.Screen name="account/admin" options={{title:"Admin"}} />
       <Stack.Screen name="nearby" options={{title:"Nearby",headerBackButtonDisplayMode:"minimal"}} />
       <Stack.Screen name="account/coverage" options={{title:"Coverage"}} />
