@@ -53,13 +53,13 @@ export async function GET(req: NextRequest) {
     const privateMetadata = (user.privateMetadata && typeof user.privateMetadata === "object" ? user.privateMetadata : {}) as Record<string, unknown>;
     const deviceId = req.nextUrl.searchParams.get("deviceId")?.trim().slice(0, 120) || "";
     const publicPushEnabled = normalizeNotificationPreferences(user.publicMetadata?.notificationPreferences).push.enabled;
-    return Response.json(responseFor(
+    return Response.json({ ...responseFor(
       await ownedPushDevices(userId, privateMetadata.pushDevices),
       deviceId,
       requestId,
       projectionStatus(privateMetadata.pushPreferenceProjection),
       publicPushEnabled,
-    ), { headers: HEADERS });
+    ), inboxChosen: privateMetadata.watchDelivery === "inbox" }, { headers: HEADERS });
   } catch {
     return errorResponse(503, "PUSH_PROFILE_LOAD_FAILED", "Push registration is temporarily unavailable.", requestId, true);
   }

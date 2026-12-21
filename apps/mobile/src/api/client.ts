@@ -226,7 +226,7 @@ export function createMobileApi({
     if (options.body !== undefined) headers.set("Content-Type", "application/json");
     const response = await fetcher(new Request(new URL(path, baseUrl), {
       method: options.method || "GET",
-      ...(path === "/api/admin/executive-office" ? { credentials: "omit" as const } : {}),
+      ...(path === "/api/admin/executive-office" || path === "/api/v1/me/watch-check" ? { credentials: "omit" as const } : {}),
       signal,
       headers,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
@@ -496,6 +496,12 @@ export function createMobileApi({
     },
     saveDeviceTimeZone(timeZone: string) {
       return request<{ok: boolean}>("/api/user/time-zone", { method: "POST", body: { timeZone } });
+    },
+    checkWatch(action: "phone" | "inbox" | "test", deviceId?: string) {
+      return performRequest<{result: "accepted" | "confirmed"}>("/api/v1/me/watch-check", { method: "POST", body: { action, deviceId } });
+    },
+    sendRenewalFeedback(reason: string) {
+      return performRequest<{ok: true}>("/api/member-retention/feedback", { method: "POST", body: { reason, nextStep: "feedback_only" } });
     },
     registerPushDevice(payload: { deviceId: string; expoPushToken: string; platform: "ios" | "android" }) {
       return request<PushDeviceStatus>("/api/v1/me/push-devices", { method: "POST", body: { action: "register", ...payload, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone } });

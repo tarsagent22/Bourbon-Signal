@@ -1,7 +1,7 @@
 import { useConversionTracking } from "../../../src/activity/useConversionTracking";
 import { normalizeConversionEntry } from "../../../../../shared/mobile-conversion";
 import { discoveryRegion } from '../../../../../shared/local-discovery';
-import { LocalReportCard, regionLabel, useLocalReport } from '../../../src/onboarding/LocalPreview';
+import { LocalReportCard, RegionFields, regionLabel, useLocalReport } from '../../../src/onboarding/LocalPreview';
 import { membershipBillingPresentation } from "../../../src/membership/membership-billing";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useHeaderHeight } from 'expo-router/react-navigation';
@@ -34,8 +34,19 @@ export default function MembershipScreen() {
   const { welcome, watchBottle: requestedBottle, watchBottleId, state, city, entry } = useLocalSearchParams<{
     welcome?: string; watchBottle?: string; watchBottleId?: string; state?: string; city?: string; entry?: string;
   }>();
-  const region = discoveryRegion(state, city);
-  const { result } = useLocalReport(region?.state || '', region?.city);
+  const [profile, setProfile] = useState<MemberProfile["profile"] | null>(null);
+  const [chosen, setChosen] = useState<ReturnType<typeof discoveryRegion>>(null);
+  const [editing, setEditing] = useState(false);
+  const [draftState, setDraftState] = useState("");
+  const [draftCity, setDraftCity] = useState("");
+  const region = chosen || discoveryRegion(state, city) || discoveryRegion(profile?.homeState, profile?.shoppingCity || "");
+  const { result, retry } = useLocalReport(profile?.membership.paid ? "" : region?.state || "", region?.city);
+  const [feedback, setFeedback] = useState<"closed"|"open"|"sending"|"sent"|"error">("closed");
+  const submitReason = async (reason: string) => {
+    setFeedback("sending");
+    try { await api.sendRenewalFeedback(reason); setFeedback("sent"); }
+    catch { setFeedback("error"); }
+  };
   const pendingBottle = routeText(requestedBottle);
   const continueMembership = () => {
     if (pendingBottle && profile?.membership.paid) {
@@ -50,7 +61,6 @@ export default function MembershipScreen() {
   const purchases = usePurchases();
   const refreshPurchases = purchases.refresh;
   useEffect(() => { void refreshPurchases(); }, [refreshPurchases]);
-  const [profile, setProfile] = useState<MemberProfile["profile"] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [attempted, setAttempted] = useState(false);
@@ -71,7 +81,9 @@ export default function MembershipScreen() {
   const checkoutStarted = useRef(false);
   const purchasedHere = useRef(false);
   const conversionEntry = normalizeConversionEntry(entry);
-  const coverage = result?.report?.alertsAvailable ? 'current' : result && !result.failed ? 'limited' : 'unknown';
+  const example = result?.report?.kind === "inventory" && result.report.alertsAvailable ? result.report : null;
+  const matches = Boolean(example && pendingBottle && example.bottleId && example.bottleId === routeText(watchBottleId));
+  const coverage = example ? 'current' : result && !result.failed ? 'limited' : 'unknown';
   const free = profile?.membership.tier === 'free';
   useEffect(() => {
     if (free && (!region || result)) track('paywall_viewed', { entry: conversionEntry, coverage });
@@ -140,17 +152,40 @@ export default function MembershipScreen() {
     <Stack.Screen options={{ title: "Bourbon Signal", headerBackTitle: "Account", headerTransparent: true, headerStyle: { backgroundColor: 'transparent' }, ...(isWelcome ? { headerBackVisible: false, gestureEnabled: false } : {}) }} />
     <ScrollView contentInsetAdjustmentBehavior="never" contentContainerStyle={[styles.content, { width: pageWidth, paddingTop: headerHeight + 14 }]}>
       {profile ? <View style={styles.hero}>
-        <Text accessibilityRole="header" style={styles.title}>{founder ? "You’re a founding member." : pendingBottle && (profile.membership.paid || coverage === 'current')
+        <Text accessibilityRole="header" style={styles.title}>{founder ? "You’re a founding member." : pendingBottle && (profile.membership.paid || matches)
           ? `Get an alert for ${pendingBottle}${region ? ` near ${regionLabel(region)}` : ''}.`
           : "Find your next bottle."}</Text>
         {founder || !pendingBottle ? <Text style={styles.subtitle}>{founder ? "Thank you for being here from the start." : "Get phone alerts for bottles and areas you choose."}</Text> : null}
         {!founder && !isWelcome && currentTier ? <Text style={styles.current}>YOUR MEMBERSHIP · {currentTier === "standard" ? "Barrel Proof" : MEMBERSHIP_PLANS.find(p => p.tier === currentTier)?.name}</Text> : null}
         {pendingBottle && profile.membership.paid ? <Text style={styles.subtitle}>Your membership includes alerts. Continue to confirm this watch.</Text> : null}
-        {region && !profile.membership.paid && result?.report ? <View>
-          {pendingBottle && result.report.bottleId !== routeText(watchBottleId) ? <Text style={styles.subtitle}>Another recent report in your area</Text> : null}
-          <LocalReportCard report={result.report} />
+        {free ? <View style={{ gap: 10 }}>
+          {editing ? <>
+            <RegionFields state={draftState} city={draftCity} onState={code => { setDraftState(code); setDraftCity(""); }} onCity={setDraftCity} />
+            <Pressable accessibilityRole="button" style={styles.freeButton}
+              disabled={!discoveryRegion(draftState, draftCity)}
+              onPress={() => { setChosen(discoveryRegion(draftState, draftCity)); setEditing(false); retry(); }}>
+              <Text style={styles.freeText}>Check this area</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" style={styles.link} onPress={() => setEditing(false)}><Text style={styles.linkText}>Cancel</Text></Pressable>
+          </> : <>
+            {region && <Text style={styles.current}>{regionLabel(region)}</Text>}
+            {region ? !result ? <Text style={styles.subtitle}>Checking recent store reports…</Text>
+              : result.failed ? <Pressable accessibilityRole="button" onPress={retry} style={styles.link}><Text style={styles.linkText}>Store reports unavailable. Try again</Text></Pressable>
+              : example ? <>
+                <Text style={styles.subtitle}>{matches ? "Recent report for this bottle" : pendingBottle ? "Local example · Exact bottle match unconfirmed" : "Recent report from a local store"}</Text>
+                <LocalReportCard report={example} />
+              </> : <Text style={styles.subtitle}>No recent inventory reports here. Save a bottle for free or try a wider area.</Text>
+              : <Text style={styles.subtitle}>Check store reports where you shop before subscribing.</Text>}
+            <Pressable accessibilityRole="button" onPress={() => { setDraftState(region?.state || ""); setDraftCity(region?.city || ""); setEditing(true); }} style={styles.link}>
+              <Text style={styles.linkText}>{region ? "Change area" : "Choose a shopping area"}</Text>
+            </Pressable>
+            {(!example || !matches) && <Pressable accessibilityRole="button" style={styles.freeButton} onPress={() =>
+              router.push({ pathname: '/(app)/(tabs)/radar', params: { section: 'settings', state: region?.state, city: region?.city,
+                watchBottle: pendingBottle || example?.bottle || '', saveBottleId: pendingBottle ? routeText(watchBottleId) : example?.bottleId || '' } })}>
+              <Text style={styles.freeText}>Save a bottle for free →</Text>
+            </Pressable>}
+          </>}
         </View> : null}
-        {region && !profile.membership.paid && coverage === 'limited' ? <Text style={styles.subtitle}>Recent retailer alert coverage is limited in {regionLabel(region)}.</Text> : null}
       </View> : null}
       {loading && !profile ? <ActivityIndicator accessibilityLabel="Loading membership" color={colors.accent} /> : null}
       {founder ? <View style={styles.track}>
@@ -164,7 +199,7 @@ export default function MembershipScreen() {
           const product = founder || managementOnly ? undefined : purchases.products.find(p => p.productId === productId);
           const action = profile ? membershipActionFor(profile.membership.tier as MembershipTier, card.tier) : null;
           const included = action?.kind === "current" || action?.kind === "included";
-          const disabled = founder || busy || management.busy || !management.provider || !profile || (!managementOnly && (included || Platform.OS === "web"));
+          const disabled = founder || busy || (free && (editing || Boolean(region && !result))) || management.busy || !management.provider || !profile || (!managementOnly && (included || Platform.OS === "web"));
           const ready = purchases.status === "ready" && Boolean(product && productId && purchases.eligibleProductIds.includes(productId));
           const label = founder ? "Included for life" : managementOnly ? "Manage membership" : included ? action?.label : busy ? "Please wait…"
             : Platform.OS === "web" ? "Available in the app" : ready && product
@@ -197,6 +232,18 @@ export default function MembershipScreen() {
           <Pressable accessibilityRole="button" accessibilityLabel="Terms of Service" onPress={() => router.push("/(app)/account/terms")} style={styles.link}><Text style={styles.linkText}>Terms</Text></Pressable>
           <Pressable accessibilityRole="button" onPress={() => router.push("/(app)/account/privacy")} style={styles.link}><Text style={styles.linkText}>Privacy</Text></Pressable>
         </View>
+        {lifecycle?.state === "canceled_at_period_end" && profile?.membership.paid ? <View style={styles.lifecycle}>
+          <Pressable accessibilityRole="button" style={styles.freeButton} onPress={() => router.push({pathname:"/(app)/setup",params:{resume:"1"}})}>
+            <Text style={styles.freeText}>Check my watch settings →</Text>
+          </Pressable>
+          {feedback === "sent" ? <Text style={styles.status}>Thanks for letting us know.</Text> :
+           feedback === "closed" ? <Pressable accessibilityRole="button" style={styles.link} onPress={() => setFeedback("open")}><Text style={styles.linkText}>Share why you turned off renewal</Text></Pressable> :
+           <><Text style={styles.status}>What was the main reason? Optional. Your subscription stays unchanged.</Text>
+             {feedback === "error" && <Text style={styles.status}>Couldn’t save your answer. Try again.</Text>}
+             {([["local_coverage","Local coverage"],["too_few_alerts","Too few alerts"],["price","Price"],["technical_issue","Technical issue"],["temporary_break","Taking a break"],["other","Other"]]).map(([key,label]) =>
+               <Pressable accessibilityRole="button" disabled={feedback==="sending"} key={key} style={styles.link} onPress={() => void submitReason(key)}><Text style={styles.linkText}>{label}</Text></Pressable>)}
+             <Pressable accessibilityRole="button" disabled={feedback==="sending"} style={styles.link} onPress={() => setFeedback("closed")}><Text style={styles.linkText}>Skip</Text></Pressable></>}
+        </View> : null}
         {showLifecycle ? <View style={styles.lifecycle}><Text style={styles.freeText}>{lifecycle.title}</Text><Text style={styles.status}>{lifecycle.detail}</Text></View> : null}
         <View style={styles.links}>
           {!founder && !managementOnly && management.provider && management.provider !== "none" ? <Pressable accessibilityRole="button" disabled={busy || management.busy} onPress={() => void management.manage()} style={styles.link}><Text style={styles.linkText}>{management.busy ? "Opening…" : billing.managementLabel}</Text></Pressable> : null}

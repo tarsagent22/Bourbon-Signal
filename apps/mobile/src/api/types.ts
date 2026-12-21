@@ -346,6 +346,7 @@ export interface BottleContributionResponse {
 }
 
 export interface PushDeviceStatus {
+  inboxChosen?: boolean;
   supported: boolean;
   enabled: boolean;
   registeredDeviceCount: number;

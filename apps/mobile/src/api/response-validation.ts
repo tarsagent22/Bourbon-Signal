@@ -118,7 +118,9 @@ const checks: Record<string, Check> = {
     (typeof v.available === 'boolean' && one('ready','backend_not_configured','account_ineligible','provider_unavailable')(v.reason) && arr(appleProductId)(v.eligibleProductIds) && typeof v.restoreAvailable === 'boolean' && nullable(appleMembership)(v.membership))
     || (v.status === 'reconciled' && tier(v.effectiveTier) && appleMembership(v.membership))
   ),
-  '/api/v1/me/push-devices': obj({ supported: bool, enabled: bool, registeredDeviceCount: num, currentDeviceRegistered: optional(bool), revocationToken: optional(str) }),
+  '/api/member-retention/feedback': obj({ ok: one(true) }),
+  '/api/v1/me/watch-check': obj({ result: one('accepted','confirmed') }),
+  '/api/v1/me/push-devices': obj({ inboxChosen: optional(bool), supported: bool, enabled: bool, registeredDeviceCount: num, currentDeviceRegistered: optional(bool), revocationToken: optional(str) }),
   '/api/sightings': obj({ ok: one(true), created: bool, sighting: obj({ id: str }) }),
   '/api/sightings/photo': obj({ ok: one(true), photoProof: obj({ url: str, pathname: str, uploadedAt: str, status: one('verified_public') }) }),
   '/api/bottle-contributions': obj({ ok: one(true), contribution: obj({ id: str }) }),

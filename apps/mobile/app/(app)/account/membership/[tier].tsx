@@ -1,3 +1,4 @@
+import { WatchExample } from "../../../../src/onboarding/LocalPreview";
 import { membershipBillingPresentation } from "../../../../src/membership/membership-billing";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
@@ -50,6 +51,13 @@ export default function MembershipPlanScreen() {
   useEffect(() => {
     if (purchases.profile) setProfile(purchases.profile);
   }, [purchases.profile]);
+
+  useEffect(() => {
+    if (showPurchaseStatus && purchases.profile?.membership.paid && plan?.tier === "barrel" && profile?.membership.tier === "barrel") {
+      setShowPurchaseStatus(false);
+      router.replace({ pathname: "/(app)/setup", params: { resume: "1" } });
+    }
+  }, [purchases.profile?.membership.paid, profile?.membership.tier, plan?.tier, showPurchaseStatus, router]);
 
   if (!plan) return <View style={styles.missing}><Text style={styles.missingTitle}>Membership not found</Text><Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.secondaryButton}><Text style={styles.secondaryText}>Back to memberships</Text></Pressable></View>;
 
@@ -147,6 +155,8 @@ export default function MembershipPlanScreen() {
       <Text style={styles.eyebrow}>{plan.eyebrow.toUpperCase()}</Text>
       <Text accessibilityRole="header" style={styles.title}>{plan.name}</Text>
       <Text style={styles.description}>{plan.description}</Text>
+      {profile?.membership.tier === "free" && plan.tier === "barrel" ?
+        <WatchExample state={profile.homeState} city={profile.shoppingCity} /> : null}
     </View>
 
     {error ? <ErrorState message={error} onRetry={() => { void load(); void purchases.refresh(); }} /> : !profile ? <View accessibilityLabel="Loading current membership" style={styles.loading}><ActivityIndicator color={colors.accent} /></View> : null}

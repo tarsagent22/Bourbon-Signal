@@ -22,7 +22,7 @@ export interface ExpoPushMessage {
   sound: "default";
   title: string;
   body: string;
-  data: { screen: "radar"; alertId: string; summary?: true } | { screen: "coverage" };
+  data: { screen: "radar"; alertId: string; summary?: true } | { screen: "coverage" } | { screen: "watch-test" };
   priority: "high";
 }
 
@@ -155,7 +155,9 @@ export async function sendExpoPushMessages(messages: ExpoPushMessage[], fetcher:
     const chunk = messages.slice(index, index + 100);
     // Allowlist wire fields: internal dedupe identity must never reach an OS queue.
     const payloadMessages = chunk.map(({ to, sound, priority, data, bottleNames, reportDetails }) => (
-      data.screen === "coverage"
+      data.screen === "watch-test"
+        ? { to, sound, priority, title: "Bourbon Signal test", body: "Notifications work on this phone. This is a test, not a store report.", data: { screen: "watch-test" } }
+        : data.screen === "coverage"
         ? { to, sound, priority, ...COVERAGE_PUSH_COPY, data: { screen: "coverage" } }
         : {
           to, sound, priority,

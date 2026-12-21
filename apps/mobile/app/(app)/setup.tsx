@@ -10,7 +10,9 @@ import { useBottleCatalog } from "../../src/hooks/useBottleCatalog";
 import { useConversionTracking } from "../../src/activity/useConversionTracking";
 import { useMobileApi } from "../../src/hooks/useMobileApi";
 import { useAccessibleStatus } from "../../src/hooks/useAccessibleStatus";
-import { enableRadarPush, radarPushPermission } from "../../src/push/push-registration";
+import { WatchTest } from "../../src/radar/WatchTest";
+import { missingStep, watchSummary } from "../../src/continuity/watch-recovery";
+import { enableRadarPush, radarPushDeviceId, radarPushPermission } from "../../src/push/push-registration";
 import { bottleWatchMutation, watchedBottleCount } from "../../src/radar/radar-preferences";
 import { canonicalBottleKey } from "../../src/interactions/member-interactions";
 import { colors, layout, typeScale } from "../../src/theme";
@@ -25,7 +27,7 @@ function MemberSetup() {
   const track = useConversionTracking();
   const router = useRouter();
   const catalog = useBottleCatalog();
-  const params = useLocalSearchParams<{ state?: string; area?: string; bottle?: string; confirmWatch?: string }>();
+  const params = useLocalSearchParams<{ state?: string; area?: string; bottle?: string; resume?: string; confirmWatch?: string }>();
   const requestedRegion = regionContext(params.state, params.area);
   const contextBottle = params.confirmWatch === '1' ? routeText(params.bottle) : '';
   const [profile, setProfile] = useState<MemberProfile | null>(null);
@@ -48,6 +50,9 @@ function MemberSetup() {
   const [error, setError] = useState("");
   const [permissionDenied, setPermissionDenied] = useState(false);
   const [registered, setRegistered] = useState(false);
+  const [inbox, setInbox] = useState(false);
+  const scroll = useRef<ScrollView>(null);
+  useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [step, registered, inbox]);
   const mounted = useRef(true);
   const mutation = useRef(false);
   useAccessibleStatus(error || areaError);
@@ -59,11 +64,15 @@ function MemberSetup() {
       const [member, saved] = await Promise.all([api.getMemberProfile({ fresh: true }), api.getMemberPreferences({ fresh: true })]);
       if (!mounted.current) return;
       setProfile(member); setPreferences(saved);
-      const home = requestedRegion.state || member.profile.homeState || saved.monitoringScopes[0]?.state || "";
+      const home = requestedRegion.state || saved.monitoringScopes[0]?.state || member.profile.homeState || "";
+      if (params.resume === "1" && !contextBottle) setStep(missingStep(saved));
       setState(home);
       const first = saved.monitoringScopes.find(row => row.state === home);
       setScope(first || null); setLocal(Boolean(first && first.type !== "state"));
-      if (requestedRegion.state) { setAreaChanged(true); if (requestedRegion.area) { setLocal(true); setScope(null); setAreaQuery(requestedRegion.area); } }
+      if (requestedRegion.state && (!first || requestedRegion.area)) { setAreaChanged(true); if (requestedRegion.area) { setLocal(true); setScope(null); setAreaQuery(requestedRegion.area); } }
+      if (params.resume === "1" && !saved.monitoringScopes.length && member.profile.shoppingCity && !requestedRegion.state) {
+        setLocal(true); setAreaQuery(member.profile.shoppingCity);
+      }
       if (routeText(params.bottle)) setQuery(routeText(params.bottle));
     } catch { if (mounted.current) setError("Setup couldn’t load. Try again."); }
     finally { if (mounted.current) setLoading(false); }
@@ -92,14 +101,17 @@ function MemberSetup() {
       const currentScopes = preferences.monitoringScopes;
       const scopes = !areaChanged && currentScopes.some(row => row.state === state) ? currentScopes
         : [...currentScopes.filter(row => row.id !== chosen.id && (row.state !== state
-          || (Boolean(contextBottle) && chosen.type !== 'state' && row.type !== 'state'))), chosen];
+          || (chosen.type !== 'state' && row.type !== 'state'))), chosen];
       const saved = await api.updateMemberPreferences({
         monitoringScopes: scopes,
         ...(contextBottle ? { watchlistMutation: bottleWatchMutation(contextBottle, true) } : {}),
-        ...(contextBottle && !watchedBottleCount(preferences) ? { alertMode: 'specific_bottles' as const } : {}),
+        ...(contextBottle && !watchedBottleCount(preferences) && (!currentScopes.length || preferences.alertMode !== "anything_notable") ? { alertMode: 'specific_bottles' as const } : {}),
       });
+      if (missingStep(saved) === 0) throw new Error("area");
+      if (contextBottle && !saved.bottleAlertPreferences.bottleKeys.map(canonicalBottleKey).includes(canonicalBottleKey(contextBottle)) &&
+          !saved.bottleAlertPreferences.bottleNames.map(canonicalBottleKey).includes(canonicalBottleKey(contextBottle))) throw new Error("bottle");
       if (contextBottle) track('watch_ready', { entry: 'setup' });
-      if (mounted.current) { setPreferences(saved); setStep(contextBottle ? 2 : 1); }
+      if (mounted.current) { setPreferences(saved); setStep(contextBottle || (params.resume === "1" && missingStep(saved) === 2 && watchedBottleCount(saved)) ? 2 : 1); }
     } catch { if (mounted.current) setError("Your area couldn’t be saved. Try again."); }
     finally { mutation.current = false; if (mounted.current) setBusy(false); }
   }
@@ -113,6 +125,27 @@ function MemberSetup() {
     } catch { if (mounted.current) setError("The bottle couldn’t be saved. Check your membership limit and try again."); }
     finally { mutation.current = false; if (mounted.current) setBusy(false); }
   }
+  async function finishWithoutPush() {
+    if (mutation.current || !preferences) return;
+    mutation.current = true; setBusy(true); setError("");
+    try {
+      const saved = await api.checkWatch("inbox");
+      if (saved.result !== "confirmed") throw new Error();
+      if (mounted.current) setInbox(true);
+    } catch { if (mounted.current) setError("We couldn’t confirm your inbox. Review your settings in Radar."); }
+    finally { mutation.current = false; if (mounted.current) setBusy(false); }
+  }
+  async function useBroadWatch() {
+    if (mutation.current || !preferences) return;
+    mutation.current = true; setBusy(true); setError("");
+    try {
+      const saved = preferences.alertMode === "anything_notable" ? preferences :
+        await api.updateMemberPreferences({ alertMode: "anything_notable" });
+      if (saved.alertMode !== "anything_notable") throw new Error();
+      if (mounted.current) { setPreferences(saved); setStep(2); }
+    } catch { if (mounted.current) setError("Couldn’t save this watch. Try again."); }
+    finally { mutation.current = false; if (mounted.current) setBusy(false); }
+  }
   async function enableAlerts() {
     if (mutation.current) return;
     mutation.current = true; setBusy(true); setError(""); setPermissionDenied(false);
@@ -120,6 +153,10 @@ function MemberSetup() {
       const status = await enableRadarPush(api);
       if (!mounted.current) return;
       if (status.enabled && status.currentDeviceRegistered && !status.warning) {
+        if (await radarPushPermission() !== "granted") throw new Error();
+        const confirmed = await api.checkWatch("phone", await radarPushDeviceId());
+        if (!mounted.current) return;
+        if (confirmed.result !== "confirmed") throw new Error();
         track('push_ready', { entry: 'setup' });
         setRegistered(true);
       }
@@ -139,13 +176,16 @@ function MemberSetup() {
   const count = watchedBottleCount(preferences);
   const limit = preferences.entitlements?.trackedBottleLimit;
   const selectedState = profile.profile.feedAreas.states.find(row => row.code === state);
+  if (inbox) return <ScrollView style={s.screen} contentContainerStyle={s.content}>
+    <PageHeading title="Watch saved in Radar" description={watchSummary(preferences) + ". Check your inbox for new matches. Your phone settings haven’t changed."} />
+    <Action label="Open Radar" onPress={() => router.replace({ pathname: "/(app)/(tabs)/radar", params: { section: "matches" } })} />
+  </ScrollView>;
   if (registered) return <ScrollView style={s.screen} contentContainerStyle={s.content}>
-    <PageHeading title="Your alerts are ready" description={contextBottle
-      ? `Watching ${contextBottle} in ${scope?.label || selectedState?.label || state}. Notifications are enabled on this phone.`
-      : 'Notifications are enabled on this phone. We’ll let you know when a report matches your Radar settings.'} />
+    <PageHeading title="Your alerts are ready" description={watchSummary(preferences) + ". Notifications are enabled on this phone."} />
+    <WatchTest />
     <Action label="Open Radar" onPress={() => router.replace({ pathname: '/(app)/(tabs)/radar', params: { section: 'settings' } })} />
   </ScrollView>;
-  return <ScrollView style={s.screen} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+  return <ScrollView ref={scroll} style={s.screen} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
     {!canSetAlerts ? <>
       <PageHeading title="Your account is ready" description="Browse member sightings or add bottles to your shelf." />
       <Action label="Browse Community" onPress={() => router.replace({ pathname: "/(app)/(tabs)", params: { view: "community" } })} />
@@ -154,10 +194,10 @@ function MemberSetup() {
       <Action label="View memberships" onPress={() => router.replace({ pathname: "/(app)/account/membership", params: { welcome: "1" } })} secondary />
     </> : <>
       <Text style={s.detail}>Step {contextBottle ? (step === 2 ? 2 : 1) : step + 1} of {contextBottle ? 2 : 3}</Text>
-      <PageHeading title={step === 0 ? "Where do you hunt?" : step === 1 ? "Which bottles do you want?" : "Get alerts on your phone"}
-        description={step === 0 ? "Choose a state, then your area." : step === 1 ? "Search for bottles and tap Watch. You can change these in Radar." : "We’ll notify you when a report matches your bottles, area, and bottle tiers."} />
+      <PageHeading title={step === 0 ? "Where do you hunt?" : step === 1 ? "Which bottles do you want?" : "How should we alert you?"}
+        description={step === 0 ? "Choose a state, then your area." : step === 1 ? "Search for bottles and tap Watch. You can change these in Radar." : "Choose phone notifications or check for matches in Radar."} />
       {requestedRegion.state && step === 0 ? <Text style={s.detail}>From your current region: {[requestedRegion.area, requestedRegion.state].filter(Boolean).join(', ')}. The area you choose applies to your Radar watches.</Text> : null}
-      {contextBottle ? <Text accessibilityRole="summary" style={s.text}>Watching {contextBottle}{state ? ` · ${scope?.label || selectedState?.label || state}` : ""}</Text> : null}
+      {contextBottle && step === 0 ? <Text accessibilityRole="summary" style={s.text}>Confirm watch · {contextBottle}{state ? ` · ${scope?.label || selectedState?.label || state}` : ""}</Text> : null}
       {step === 0 ? <>
         <ScrollView horizontal contentContainerStyle={s.states} keyboardShouldPersistTaps="handled">
           {profile.profile.feedAreas.states.map(row => <Pressable key={row.code} accessibilityRole="radio" accessibilityLabel={row.label} accessibilityState={{ checked: state === row.code }} disabled={busy} onPress={() => { setAreaChanged(true); setState(row.code); setScope(null); setAreaOffset(0); setAreas([]); setAreaQuery(""); }} style={[s.choice, state === row.code && s.chosen]}><Text style={s.text}>{row.code}</Text></Pressable>)}
@@ -172,6 +212,8 @@ function MemberSetup() {
           {areaHasMore && !areaLoading ? <Action label="More areas" secondary onPress={() => setAreaOffset(areas.length)} /> : null}
         </> : null}
       </> : step === 1 ? <>
+        <Action label={preferences.alertMode === "anything_notable" ? "Keep watching notable bottles" : "Watch any notable bottle"} secondary disabled={busy} onPress={() => void useBroadWatch()} />
+        <Text style={s.detail}>Or follow specific bottles below.</Text>
         <TextInput accessibilityLabel="Search bottles to watch" autoCorrect={false} placeholder="Search bottles" placeholderTextColor={colors.muted} value={query} onChangeText={setQuery} style={s.input} />
         <Text style={s.detail}>{count} watched{typeof limit === "number" ? ` · ${limit} included` : ""}</Text>
         {catalog.error ? <ErrorState message={catalog.error} onRetry={catalog.retry} /> : null}
@@ -180,10 +222,17 @@ function MemberSetup() {
           return <View key={row.id} style={s.row}><CellarBottleArtwork bottle={{ bottleId: row.id, bottleName: row.name }} size="list" /><Text style={[s.text, s.flex]}>{row.name}</Text><Action label={isWatched ? "Remove" : "Watch"} secondary disabled={busy || (!isWatched && typeof limit === "number" && count >= limit)} onPress={() => void watch(row.name, !isWatched)} /></View>;
         })}
         {query.trim() && !catalog.search(query, 8).length ? <Text style={s.detail}>No bottles match. Try another name.</Text> : !query.trim() && !count ? <Text style={s.detail}>Search above to watch your first bottle.</Text> : null}
-      </> : <Text style={s.detail}>Your phone will ask for permission. You can change this in Radar.</Text>}
+      </> : <Text style={s.detail}>You can change delivery in Radar anytime.</Text>}
       {error ? <Text accessibilityRole="alert" style={s.error}>{error}</Text> : null}
+      {step === 0 && areaChanged && preferences.monitoringScopes.some(row => row.state === state && (local ? row.type === "state" : row.type !== "state"))
+        ? <Text style={s.detail}>{local ? "This will narrow your statewide watch to the area you select." : "Your local watches in this state will be replaced by one statewide watch."}</Text> : null}
+      {step === 2 ? <View style={{ gap: 8 }}>
+        <Text style={s.text}>{watchSummary(preferences)}</Text>
+        <Text style={s.detail}>{preferences.notificationPreferences.onSite.enabled ? "Radar inbox is on." : "Radar inbox is off. You can change it in Radar."}</Text>
+      </View> : null}
       {permissionDenied ? <Action label="Open phone settings" secondary onPress={() => { void Linking.openSettings().catch(() => setError("Open your phone Settings and allow notifications for Bourbon Signal.")); }} /> : null}
       <Action label={busy ? "Saving…" : step === 2 ? "Enable notifications" : "Continue"} disabled={busy || (step === 0 && (!state || (local && !scope))) || (step === 1 && !count)} onPress={() => { if (step === 0) void saveArea(); else if (step === 1) setStep(2); else void enableAlerts(); }} />
+      {step === 2 && preferences.notificationPreferences.onSite.enabled ? <Action label="Use my Radar inbox" secondary disabled={busy} onPress={() => void finishWithoutPush()} /> : null}
       {step > 0 ? <Action label="Back" secondary disabled={busy} onPress={() => { setError(""); setStep(step === 2 && !contextBottle ? 1 : 0); if (step === 1) setAreaOffset(0); }} /> : null}
       <Action label="Set up later" secondary disabled={busy} onPress={() => router.replace("/(app)/(tabs)")} />
     </>}

@@ -3,7 +3,7 @@ import { normalizeNotificationPreferences } from "./notification-preferences";
 
 export type PaidMemberRetentionStage = "setup_incomplete" | "awaiting_first_value" | "rescue_due" | "healthy";
 export type RetentionFeedbackReason = "too_few_alerts" | "local_coverage" | "price" | "temporary_break" | "technical_issue" | "other";
-export type RetentionFeedbackNextStep = "manage_alerts" | "lower_cost_plan" | "billing_portal" | "stay";
+export type RetentionFeedbackNextStep = "manage_alerts" | "lower_cost_plan" | "billing_portal" | "stay" | "feedback_only";
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -153,7 +153,7 @@ export function paidMemberRescueEligible(member: PaidMemberRetentionRow, notific
 }
 
 const FEEDBACK_REASONS = new Set<RetentionFeedbackReason>(["too_few_alerts", "local_coverage", "price", "temporary_break", "technical_issue", "other"]);
-const FEEDBACK_NEXT_STEPS = new Set<RetentionFeedbackNextStep>(["manage_alerts", "lower_cost_plan", "billing_portal", "stay"]);
+const FEEDBACK_NEXT_STEPS = new Set<RetentionFeedbackNextStep>(["manage_alerts", "lower_cost_plan", "billing_portal", "stay", "feedback_only"]);
 
 export function normalizeRetentionFeedback(input: unknown) {
   const source = record(input);
