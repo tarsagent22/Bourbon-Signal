@@ -645,7 +645,13 @@ export async function POST(req: NextRequest) {
   if (areaPreferences.states.length) milestones.push("alert_area_saved");
   if (alertMode === "anything_notable" || bottleAlertPreferences.bottleKeys.length) milestones.push("watchlist_saved");
   if (notificationPreferences.onSite.enabled || notificationPreferences.email.enabled || notificationPreferences.sms.enabled) milestones.push("notification_channel_enabled");
-  if (activation.complete) milestones.push("paid_activation_completed");
+  // The default inbox is available even when the member has never chosen delivery.
+  // Preserve explicit web preferences. Native confirmation verifies its device separately.
+  const delivery = payload.notificationPreferences;
+  if (activation.complete && (delivery?.onSite?.enabled === true ||
+      delivery?.email?.enabled === true || delivery?.sms?.enabled === true)) {
+    milestones.push("paid_activation_completed");
+  }
   // All payload validation and entitlement checks must complete before Neon is mutated.
   if (payload.collectionPreferences !== undefined) {
     if (typeof payload.collectionPreferences.version !== "number" || !Number.isFinite(payload.collectionPreferences.version)) {

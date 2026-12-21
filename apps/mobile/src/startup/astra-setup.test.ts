@@ -6,14 +6,16 @@ import { preferencesFixture, profileFixture } from "../api/astra-fixtures";
 import { canonicalBottleKey } from "../interactions/member-interactions";
 
 // Execute the actual screen with stateful hooks and simulated service boundaries.
-function setup({ free = false, failWatch = false, failPush = false, params = {} } = {}) {
+function setup({ broad = false, free = false, failWatch = false, failPush = false, params = {} } = {}) {
   const cells: any[] = []; let cursor = 0; const effects: Array<() => unknown> = [];
   const patches: any[] = []; const routes: any[] = []; let pushes = 0;
   let preferences = preferencesFixture({ entitlements: { alertAreaLimit: free ? 0 : 5, trackedBottleLimit: free ? 0 : 15 },
     monitoringScopes: [{ type: "city", id: "city:raleigh", label: "Raleigh", state: "NC" }, { type: "city", id: "city:durham", label: "Durham", state: "NC" }] });
+  if (broad) preferences.alertMode = "anything_notable";
   const api = {
     getMemberProfile: async () => profileFixture({ homeState: "NC", membership: { tier: free ? "free" : "standard", label: "Standard", paid: !free, hasBetaAccess: false }, feedAreas: { states: [{ code: "NC", label: "North Carolina", areaLabel: "Board", options: [] }] } }),
     getMemberPreferences: async () => preferences,
+    checkWatch: async () => ({ result: "confirmed" }),
     updateMemberPreferences: async (patch: any) => {
       patches.push(patch); if (failWatch && patch.watchlistMutation) throw new Error("offline");
       if (patch.watchlistMutation) { const name = patch.watchlistMutation.bottleName; preferences = { ...preferences, bottleAlertPreferences: { bottleNames: [name], bottleKeys: [canonicalBottleKey(name)] } }; }
@@ -36,7 +38,8 @@ function setup({ free = false, failWatch = false, failPush = false, params = {} 
     "../../src/hooks/useAccessibleStatus": { useAccessibleStatus() {} },
     '../../src/components/CellarBottleArtwork': { CellarBottleArtwork: 'CellarBottleArtwork' },
     "../../src/components/MemberScreen": { PageHeading: "Heading", ErrorState: "ErrorState", LoadingState: "LoadingState", memberScreenStyles: { screen: {}, content: {} } },
-    "../../src/push/push-registration": { enableRadarPush: async () => { pushes++; if (failPush) throw new Error("denied"); return { enabled: true, currentDeviceRegistered: true }; }, radarPushPermission: async () => failPush ? "denied" : "granted" },
+    "../../src/radar/WatchTest": { WatchTest: "WatchTest" },
+    "../../src/push/push-registration": { radarPushDeviceId: async () => "phone", enableRadarPush: async () => { pushes++; if (failPush) throw new Error("denied"); return { enabled: true, currentDeviceRegistered: true }; }, radarPushPermission: async () => failPush ? "denied" : "granted" },
   });
   const component = module.default().type;
   const render = () => { cursor = 0; const tree = component(); effects.splice(0).forEach(effect => effect()); return tree; };
@@ -48,7 +51,7 @@ function setup({ free = false, failWatch = false, failPush = false, params = {} 
 }
 test("setup saves bottle intent, preserves an unchanged multi-area selection, and requests push only on the final tap", async () => {
   const screen = setup(); screen.render(); await screen.settle();
-  let tree = screen.render(); assert.equal(screen.pushes(), 0);
+  let tree  = screen.render(); assert.equal(screen.pushes(), 0);
   screen.action(tree, "Continue").onPress(); tree = screen.render();
   assert.equal(screen.patches.length, 0, "reopening setup must not replace two saved areas with one");
   assert.equal(screen.action(tree, "Continue").disabled, true, "empty bottle selection cannot silently enable useless alerts");
@@ -90,4 +93,25 @@ test('an explicitly handed-off region is confirmed before adding it and preserve
   assert.equal(screen.patches.length, 1);
   assert.equal(screen.patches[0].monitoringScopes.filter((scope: any) => scope.state === 'NC').length, 2);
   assert.equal(screen.patches[0].monitoringScopes.at(-1).state, 'VA');
+});
+
+test("returning broad watches keep saved areas and can finish in the inbox without phone permission", async () => {
+  const screen = setup({ broad: true, params: {resume:"1"} });
+  screen.render(); await screen.settle();
+  screen.action(screen.render(), "Use my Radar inbox").onPress();
+  await screen.settle();
+  assert.ok(screen.find(screen.render(), node => node.props?.title === "Watch saved in Radar"));
+  assert.equal(screen.patches.length, 0);
+  assert.equal(screen.pushes(), 0);
+});
+
+test("specific watches with no bottles resume at selection, broad mode is opt-in", async () => {
+  const screen = setup({ params: {resume:"1"} });
+  screen.render(); await screen.settle();
+  assert.equal(screen.action(screen.render(), "Continue").disabled, true);
+  screen.action(screen.render(), "Watch any notable bottle").onPress();
+  await screen.settle();
+  assert.deepEqual(screen.patches, [{alertMode:"anything_notable"}]);
+  assert.ok(screen.action(screen.render(), "Enable notifications"));
+  assert.equal(screen.pushes(), 0);
 });

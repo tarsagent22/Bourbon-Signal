@@ -20,6 +20,8 @@ import { productIdFor } from '../../src/membership/purchases';
 import { usePurchases } from '../../src/membership/PurchasesProvider';
 import { CoverageRequestSheet } from '../../src/onboarding/CoverageRequestSheet';
 import { Choice, FlavorChip, ExampleSighting, OnboardingButton, OnboardingFrame, s } from '../../src/onboarding/OnboardingUI';
+import { WatchExample } from '../../src/onboarding/LocalPreview';
+import { WatchTest } from '../../src/radar/WatchTest';
 import { enableRadarPush, radarPushPermission, radarPushDeviceId } from '../../src/push/push-registration';
 import { bottleWatchMutation, watchedBottleCount } from '../../src/radar/radar-preferences';
 import { colors, fonts } from '../../src/theme';
@@ -189,6 +191,9 @@ function MemberOnboarding({ owner }: { owner: string }) {
       try {
         const status = await enableRadarPush(api);
         if (!status.enabled || !status.currentDeviceRegistered || status.warning) throw new Error('Notifications could not finish setting up. Try again or choose Maybe later.');
+        if (await radarPushPermission() !== "granted" || (await api.checkWatch("phone", await radarPushDeviceId())).result !== "confirmed") {
+          throw new Error("Check your area and notification settings in Radar.");
+        }
         setPushReady(true);
         const saved = await api.updateMemberPreferences({ notificationPreferences: { sightings: { enabled: communityIncluded && community } } });
         setPreferences(saved); setPushReady(true); setPermissionDenied(false); await go(8);
@@ -289,7 +294,7 @@ function MemberOnboarding({ owner }: { owner: string }) {
       </> : null}
       {draft.step === 4 ? <>
         {paid ? <View style={s.panel}><Text style={s.label}>{profile.membership.label} is active.</Text><Text style={s.copy}>Next: choose your areas, bottles, and notifications.</Text></View> : <>
-          <ExampleSighting notification state={draft.homeState} />
+          <WatchExample state={draft.homeState} />
           <View style={{ flexDirection: 'row', gap: 8 }}>{(['barrel'] as const).map(tier => {
             const planProduct = purchases.products.find(item => item.productId === productIdFor(tier, 'monthly'));
             return <Pressable key={tier} accessibilityRole="radio" accessibilityLabel={'Barrel Proof membership'} accessibilityState={{ checked: selectedPlan === tier, disabled: working }} disabled={working} onPress={() => setSelectedPlan(tier)} style={[s.choice, { flex: 1, flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'flex-start', gap: 6, padding: 12 }, selectedPlan === tier && s.choiceSelected]}><View style={[s.row, { width: '100%', gap: 4, justifyContent: 'space-between' }]}><Text style={[s.label, { fontSize: 13, flex: 1 }]}>{'Barrel Proof'}</Text><View accessible={false} style={[s.selection, selectedPlan === tier && s.selectionActive]}>{selectedPlan === tier ? <Text style={s.selectionCheck}>✓</Text> : null}</View></View><Text style={[s.label, { fontFamily: fonts.heading }]}>{planProduct ? membershipDisplayPrice(planProduct.localizedPrice) : 'See store price'}</Text><Text style={s.small}>{planProduct ? `per ${planProduct.localizedPeriod}` : 'Monthly'}</Text><Text style={s.small}>{'Unlimited areas and bottles'}</Text>{tier === 'barrel' ? <Text style={[s.link, { fontSize: 11 }]}>+ Community alerts</Text> : null}</Pressable>;
@@ -331,6 +336,7 @@ function MemberOnboarding({ owner }: { owner: string }) {
         {permissionDenied ? <><Text style={s.error}>Notifications are off in your phone settings. You can allow them now or set up alerts later in Radar.</Text><OnboardingButton secondary label="Open phone settings" onPress={() => void Linking.openSettings().catch(() => setError('Open your phone Settings to allow notifications.'))} /></> : null}
       </> : null}
       {draft.step === 8 ? <>
+        {paid && pushReady ? <WatchTest /> : null}
         <View style={s.panel}><Text style={s.label}>Your alert areas</Text><Text style={s.copy}>{preferences.monitoringScopes.map(scope => `${scope.label} (${scope.state})`).join(', ') || 'Set up later in Radar'}</Text><Text style={s.label}>Your bottle alerts</Text><Text style={s.copy}>{preferences.alertMode === 'anything_notable' ? 'Anything notable in your selected areas' : preferences.bottleAlertPreferences.bottleNames.join(', ') || 'No watched bottles yet'}</Text><Text style={s.label}>Notifications</Text><Text style={pushReady ? s.success : s.small}>{pushReady ? 'Enabled on this phone' : 'Set up later in Radar'}</Text>{communityIncluded ? <Text style={s.small}>Community alerts: {preferences.notificationPreferences.sightings.enabled ? 'On' : 'Off'}</Text> : null}</View>
       </> : null}
     </OnboardingFrame>

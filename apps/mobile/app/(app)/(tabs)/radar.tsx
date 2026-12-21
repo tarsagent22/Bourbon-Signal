@@ -18,6 +18,7 @@ import { useAccessibleStatus } from '../../../src/hooks/useAccessibleStatus';
 import { canonicalBottleKey } from "../../../src/interactions/member-interactions";
 import { PreferenceSwitch } from "../../../src/components/PreferenceSwitch";
 import { ALERT_RARITY_TIERS, compactWatchedBottles, monitoringScopesChanged, presentPushIssue, radarLocalityDisplayName, scopesForState, bottleWatchMutation, setStatewideScope, stopMonitoringState, toggleAlertRarity, toggleMonitoringScope, watchedBottleCount } from "../../../src/radar/radar-preferences";
+import { WatchTest } from "../../../src/radar/WatchTest";
 import { radarPushState, type PushRecoveryAction } from "../../../src/radar/radar-push-state";
 import { disableRadarPush, enableRadarPush, radarPushDeviceId, radarPushPermission, refreshRadarPushIfEnabled, watchRadarPushToken } from "../../../src/push/push-registration";
 import { signalRouteForRequestedAlert } from "../../../src/push/push-navigation";
@@ -624,6 +625,10 @@ function WatchlistView({ pushNeedsAttention, pushRecoveryAction, onRecoverPush, 
         onValueChange={async (enabled) => Boolean(await onSave({ notificationPreferences: { onSite: { enabled } } }))} />
       {pushNeedsAttention ? <View style={styles.toggleRow}><View style={styles.flex}><Text style={styles.listTitle}>Push Notifications</Text><Text style={styles.muted}>{pushDetail}</Text></View><TextAction label={pushBusy ? "WORKING…" : pushRecoveryAction === "settings" ? "OPEN SETTINGS" : "RETRY"} disabled={saving || pushBusy} onPress={onRecoverPush} /></View>
         : <ToggleRow label="Push Notifications" detail={pushDetail} disabled={saving || pushBusy} value={Boolean(pushStatus?.enabled && pushStatus.currentDeviceRegistered !== false && pushPermission === "granted" && !pushError)} onValueChange={onTogglePush} />}
+      {pushStatus?.enabled && pushStatus.currentDeviceRegistered && !pushStatus.warning && !pushError && !pushBusy &&
+        pushPermission === "granted" && preferences.monitoringScopes.length > 0 &&
+        (preferences.alertMode === "anything_notable" || preferences.bottleAlertPreferences.bottleKeys.length > 0)
+        ? <WatchTest /> : null}
       {groupedPush ? <>
         <Text style={styles.muted}>Radar groups new matches into up to two push summaries a day.</Text>
         <ToggleRow label="Instant alerts for followed bottles" detail="Send a push as soon as a bottle on your watchlist matches." disabled={saving}

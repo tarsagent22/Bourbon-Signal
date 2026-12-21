@@ -39,6 +39,7 @@ test('M13: mounted Radar respects inbox opt-out independently of push and sighti
   const prefs = preferencesFixture(); prefs.notificationPreferences.onSite.enabled = false; prefs.notificationPreferences.sms.available = true; prefs.notificationPreferences.sms.enabled = true;
   const states: any[] = ['settings',prefs,profileFixture({ feedAreas: { states: [{ code: 'AZ', label: 'Arizona', engineCoverage: 'active' }] } } as any)];
   const module = loadWithMocks('app/(app)/(tabs)/radar.tsx', {
+    '../../../src/radar/WatchTest': { WatchTest: 'WatchTest' },
     '../../../src/onboarding/LocalPreview': {},
     '@expo/vector-icons/MaterialCommunityIcons': { default: 'MaterialCommunityIcons' },
     '../../../src/components/PreferenceSwitch': { PreferenceSwitch: ({ label, ...props }: any) => React.createElement('Switch', { accessibilityLabel: label, ...props }) },
