@@ -1,3 +1,4 @@
+import { validOfficeView } from "../../../../shared/executive-office";
 import { COMMUNITY_TERMS_VERSION, currentLegalAcceptance } from '../../../../shared/legal-acceptance';
 // Runtime wire contracts. Unknown additive fields are allowed; required fields never default
 // to success. Keep these aligned with types.ts and the canonical server responses.
@@ -83,7 +84,8 @@ const adminNativeDiagnostics = obj({
 });
 
 const checks: Record<string, Check> = {
-  '/api/admin/access': obj({allowed:bool}),
+  '/api/admin/executive-office': validOfficeView,
+  '/api/admin/access': obj({allowed:bool,office:optional(bool)}),
   '/api/admin/catalog': v=>obj({bottles:arr(obj({id:str,canonicalName:str,version:num})),total:num,nextOffset:nullable(num)})(v)||obj({ok:one(true)})(v),
   '/api/admin/posts': v=>obj({sightings:arr(obj({id:str,bottleName:str,expected:record})),total:num,nextOffset:nullable(num)})(v)||obj({ok:one(true)})(v),
   '/api/admin/member-detail': v=>obj({member:obj({id:str,email:str,name:str}),unavailable:strings})(v)||obj({ok:one(true)})(v),

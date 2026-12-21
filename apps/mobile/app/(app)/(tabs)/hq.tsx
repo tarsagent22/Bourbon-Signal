@@ -48,15 +48,16 @@ export default function AccountScreen() {
   const [pullRefreshing, setPullRefreshing] = useState(false);
   useAccessibleStatus(error);
   const [signingOut, setSigningOut] = useState(false);
-  const [adminAllowed, setAdminAllowed] = useState(false);
+  const [adminIdentity, setAdminIdentity] = useState<{id:string;office:boolean} | null>(null);
+  const adminAllowed = !!api.accountIdentity && adminIdentity?.id === api.accountIdentity;
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const load = useCallback(async (fresh = false) => {
     const id = ++sequence.current;
     setLoading(true);
     setError("");
-    setAdminAllowed(false);
+    setAdminIdentity(null);
     await Promise.allSettled([
-      api.getAdminAccess().then(a=>{if(id===sequence.current)setAdminAllowed(a.allowed);}).catch(()=>undefined),
+      api.getAdminAccess().then(a=>{if(id===sequence.current)setAdminIdentity(a.allowed ? {id:api.accountIdentity,office:a.office===true} : null);}).catch(()=>undefined),
       api.getMemberProfile({ fresh }).then(p => {
         if (id === sequence.current) setProfile(p.profile);
       }).catch(() => {
@@ -199,7 +200,7 @@ export default function AccountScreen() {
           onPress={() => openRewards("earn")}
         />
       </View>
-      {adminAllowed ? <View style={accountStyles.openSection}><AccountRow label="Admin" detail="Requests, members, community and rewards" onPress={()=>router.push('/(app)/account/admin')} /></View> : null}
+      {adminAllowed ? <View style={accountStyles.openSection}>{adminIdentity?.office ? <AccountRow label="Executive Office" detail="Decisions, retention and operations" onPress={()=>router.push('/(app)/account/executive-office')} /> : null}<AccountRow label="Admin" detail="Requests, members, community and rewards" onPress={()=>router.push('/(app)/account/admin')} /></View> : null}
       <Text style={s.label}>SUPPORT & PRIVACY</Text>
       <View style={accountStyles.openSection}>
         <AccountRow
