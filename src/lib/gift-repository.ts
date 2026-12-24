@@ -141,23 +141,44 @@ export class GiftRepository {
     purchaserRequestId: string;
     purchaserUserId: string;
     purchaserEmail: string;
+    guestBudgetKey?: string;
     order: NormalizedGiftOrderInput;
   }) {
     const id = `gift_${randomUUID()}`;
     const plan = GIFT_PLANS[input.order.plan];
-    const rows = await this.sql.query(
-      `INSERT INTO gift_orders (
+    const values = [id, input.purchaserRequestId, input.purchaserUserId, input.purchaserEmail, input.order.purchaserName,
+      input.order.recipientEmail, input.order.recipientName, input.order.message, plan.id, plan.tier,
+      input.order.deliveryMode, input.order.scheduledLocalDateTime, input.order.scheduledDeliveryAt, input.order.deliveryTimezone];
+    const insert = `INSERT INTO gift_orders (
          id, purchaser_request_id, purchaser_user_id, purchaser_email, purchaser_name,
          recipient_email, recipient_name, gift_message, gift_plan, gift_tier, delivery_mode,
          scheduled_local_datetime, scheduled_delivery_at, delivery_timezone
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
-       ON CONFLICT (purchaser_user_id, purchaser_request_id) DO UPDATE SET updated_at = gift_orders.updated_at
-       RETURNING *`,
-      [id, input.purchaserRequestId, input.purchaserUserId, input.purchaserEmail, input.order.purchaserName,
-        input.order.recipientEmail, input.order.recipientName, input.order.message, plan.id, plan.tier,
-        input.order.deliveryMode, input.order.scheduledLocalDateTime, input.order.scheduledDeliveryAt, input.order.deliveryTimezone],
-    ) as Row[];
-    return rowToGift(rows[0]);
+       ) SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14`;
+    const upsert = `ON CONFLICT (purchaser_user_id, purchaser_request_id) DO UPDATE SET updated_at = gift_orders.updated_at
+       RETURNING *`;
+    if (!input.guestBudgetKey) {
+      const rows = await this.sql.query(`${insert} ${upsert}`, values) as Row[];
+      return rowToGift(rows[0]);
+    }
+
+    // Bound new anonymous orders across instances and cleared cookies. Replays
+    // of the same browser's request still return the original order at the limit.
+    const key = "guest-order:" + input.guestBudgetKey;
+    const [, rows] = await this.sql.transaction(tx => [
+      tx.query("SELECT pg_advisory_xact_lock(hashtext($1))", [key]),
+      tx.query(`WITH saved AS (
+          ${insert}
+          WHERE EXISTS (SELECT 1 FROM gift_orders WHERE purchaser_user_id = $3 AND purchaser_request_id = $2)
+            OR (SELECT count(*) FROM gift_order_events WHERE event_key = $15
+              AND created_at > NOW() - INTERVAL '1 hour') < 8
+          ${upsert}
+        ), recorded AS (
+          INSERT INTO gift_order_events (gift_order_id, event_key, event_type)
+          SELECT id, $15, 'guest_order_created' FROM saved WHERE id = $1
+        )
+        SELECT * FROM saved`, [...values, key]),
+    ], { isolationLevel: "ReadCommitted" }) as Row[][];
+    return rows[0] ? rowToGift(rows[0]) : null;
   }
 
   async readForPurchaser(orderId: string, purchaserUserId: string) {
@@ -242,6 +263,17 @@ export class GiftRepository {
     return rows[0] ? { order: rowToGift(rows[0]), claimToken: token } : null;
   }
 
+  // Don't repeat the full Founder reconciliation on concurrent guest submits
+  // or rapid retries of an ineligible pending order. Open sessions bypass this.
+  async beginGuestCheckout(orderId: string) {
+    const rows = await this.sql.query(
+      `INSERT INTO gift_order_events (gift_order_id, event_key, event_type)
+       VALUES ($1, 'guest-checkout:' || floor(extract(epoch FROM NOW()) / 15), 'guest_checkout_started')
+       ON CONFLICT (gift_order_id, event_key) DO NOTHING RETURNING id`, [orderId],
+    );
+    return rows.length > 0;
+  }
+
   async claimFounderCheckout(orderId: string, purchaserUserId: string, recipientUserId?: string) {
     const token = claimToken();
     // Serialize competing browser tabs before checking for another reservation.
@@ -256,7 +288,8 @@ export class GiftRepository {
             AND NOT EXISTS (
               SELECT 1 FROM gift_orders other
               WHERE other.id <> target.id AND other.gift_plan = 'founder_lifetime_gift'
-                AND (other.recipient_email = target.recipient_email OR other.purchaser_user_id = $2)
+                AND (other.recipient_email = target.recipient_email OR other.purchaser_user_id = $2
+                  OR (target.purchaser_user_id LIKE 'guest:%' AND other.purchaser_email = target.purchaser_email))
                 AND (other.payment_status = 'checkout_open'
                   OR (other.payment_status = 'pending' AND other.checkout_claimed_at >= NOW() - INTERVAL '15 minutes')
                   OR (other.payment_status = 'funded' AND other.recipient_email = target.recipient_email))

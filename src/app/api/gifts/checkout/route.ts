@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import Stripe from "stripe";
 import { GIFT_PLANS, validateGiftStripePrice } from "@/lib/gifts";
+import { readPurchaserGift, validGiftPost } from "@/lib/gift-purchaser";
 import { createGiftRepository } from "@/lib/gift-repository";
 import { currentGiftRedemptionKeyVersion } from "@/lib/gift-tokens";
 import { resolveGiftDeliveryMode } from "@/lib/gift-delivery-policy";
@@ -21,7 +22,7 @@ function error(message = "Gift checkout is temporarily unavailable. Please try a
 
 export async function POST(request: NextRequest) {
   const { userId } = await auth();
-  if (!userId) return error("Sign in to purchase a gift.", 401);
+  if (!validGiftPost(request)) return error("Invalid gift request.", 400);
   const body = await request.json().catch(() => null);
   const orderId = typeof body?.orderId === "string" ? body.orderId.trim() : "";
   if (!/^gift_[0-9a-f-]{36}$/i.test(orderId)) return error("Invalid gift order.", 400);
@@ -36,8 +37,9 @@ export async function POST(request: NextRequest) {
   const stripe = new Stripe(secret);
   try {
     currentGiftRedemptionKeyVersion();
-    let order = await repository.readForPurchaser(orderId, userId);
+    let order = await readPurchaserGift(repository, request, userId, orderId);
     if (!order) return error("Gift order not found.", 404);
+    const purchaserId = order.purchaserUserId;
     if (order.giftPlan !== plan.id || order.giftTier !== plan.tier) return error("Only lifetime gifts are available.", 410);
     if (order.paymentStatus === "funded") return NextResponse.json({ url: statusUrl }, { headers });
     if (order.refundedAt || order.disputedAt || order.riskFlag || order.purchaserEmail === order.recipientEmail) {
@@ -50,12 +52,15 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ url: session.url }, { headers });
       }
       if (session.status !== "expired") return error();
-      order = await repository.restartExpiredCheckout(orderId, userId, session.id);
+      order = await repository.restartExpiredCheckout(orderId, purchaserId, session.id);
     } else if (["expired", "failed"].includes(order.paymentStatus)) {
-      order = await repository.restartTerminatedCheckout(orderId, userId);
+      order = await repository.restartTerminatedCheckout(orderId, purchaserId);
     }
     if (!order || order.paymentStatus !== "pending") return error("Check this gift’s status before trying again.", 409);
 
+    if (purchaserId.startsWith("guest:") && !await repository.beginGuestCheckout(orderId)) {
+      return error("Please wait 15 seconds before trying again.", 429);
+    }
     const price = await stripe.prices.retrieve(plan.priceId, { expand: ["product"] });
     if (validateGiftStripePrice(price, plan)) return error();
     const client = await clerkClient();
@@ -64,38 +69,42 @@ export async function POST(request: NextRequest) {
     const recipientEmail = order.recipientEmail;
     const recipient = users.find(user => user.emailAddresses?.some(email =>
       email.emailAddress.trim().toLowerCase() === recipientEmail));
-    if (recipient && (recipient.id === userId || isFounderMembershipMetadata(recipient.publicMetadata)
+    const purchaserEmail = order.purchaserEmail;
+    if (recipient && (recipient.id === purchaserId
+      || recipient.emailAddresses?.some(email => email.emailAddress.trim().toLowerCase() === purchaserEmail)
+      || isFounderMembershipMetadata(recipient.publicMetadata)
       || hasActiveGiftMembership(recipient.publicMetadata || {}))) {
       return error("Choose a different recipient. This gift can’t be used by that account.", 409);
     }
 
-    claimed = await repository.claimFounderCheckout(orderId, userId, recipient?.id);
+    claimed = await repository.claimFounderCheckout(orderId, purchaserId, recipient?.id);
     if (!claimed) return error("We can’t reserve this gift. Check for an open checkout or contact support for help.", 409);
     const metadata = {
       purchase_type: "gift", referral_eligible: "false", gift_order_id: orderId, gift_plan: plan.id,
-      purchaser_user_id: userId, gift_checkout_attempt: String(claimed.order.checkoutAttempt),
+      purchaser_user_id: purchaserId, gift_checkout_attempt: String(claimed.order.checkoutAttempt),
     };
     created = await stripe.checkout.sessions.create({
       mode: "payment",
       payment_method_types: ["card"],
       expires_at: Math.floor(Date.now() / 1000) + 35 * 60,
       customer_email: order.purchaserEmail,
-      client_reference_id: userId,
+      client_reference_id: purchaserId,
       line_items: [{ price: plan.priceId, quantity: 1 }],
       success_url: statusUrl + "&return=1",
       cancel_url: statusUrl + "&canceled=1",
       metadata,
       payment_intent_data: { metadata },
     }, { idempotencyKey: `gift-checkout-${orderId}-${claimed.order.checkoutAttempt}` });
-    if (!created.url || !await repository.attachCheckout(orderId, userId, claimed.claimToken, created.id)) {
+    if (!created.url || !await repository.attachCheckout(orderId, purchaserId, claimed.claimToken, created.id)) {
       throw new Error("Could not attach checkout");
     }
     return NextResponse.json({ url: created.url }, { headers });
   } catch {
     if (claimed) {
+      const purchaserId = claimed.order.purchaserUserId;
       // Never release a number while an attached session could still be paid.
       if (created && !await stripe.checkout.sessions.expire(created.id).catch(() => null)) return error();
-      await repository.releaseCheckoutClaim(orderId, userId, claimed.claimToken).catch(() => undefined);
+      await repository.releaseCheckoutClaim(orderId, purchaserId, claimed.claimToken).catch(() => undefined);
     }
     return error();
   }

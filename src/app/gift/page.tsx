@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import Link from "next/link";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
 import { useAuth } from "@/lib/auth";
@@ -21,7 +20,7 @@ async function post(path: string, body: unknown) {
 }
 
 export default function GiftPage() {
-  const { isLoaded, isSignedIn, user } = useAuth();
+  const { isSignedIn, user } = useAuth();
   const [scheduled, setScheduled] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -69,13 +68,12 @@ export default function GiftPage() {
       </header>
       <section className={styles.card}>
         <h2>Send a gift</h2>
-        <p>We’ll email a private link to the recipient. They’ll need to verify that email address to redeem it on the website.</p>
-        {!isLoaded ? <p role="status">Checking your account…</p> : !isSignedIn ? <>
-          <Link className={styles.action} href="/sign-in?redirect_url=%2Fgift&signup_intent=paid">Sign in to send a gift</Link>
-          <p>New here? <Link href="/sign-up?intent=paid&redirect_url=%2Fgift">Create a free account</Link></p>
-        </> : <form onSubmit={checkout} onChange={() => { requestId.current = ""; setError(""); }}>
+        {!isSignedIn && <p className={styles.guest}>No account needed to send a gift.</p>}
+        <p>We’ll email your recipient a private link. They’ll verify their email when they redeem the gift.</p>
+        <form onSubmit={checkout} onChange={() => { requestId.current = ""; setError(""); }}>
           <fieldset disabled={pending}>
             <label>Your name<input name="purchaserName" required maxLength={100} autoComplete="name" defaultValue={user?.firstName || ""} /></label>
+            {!isSignedIn && <label>Your email<input name="purchaserEmail" type="email" required maxLength={254} autoComplete="email" /></label>}
             <label>Recipient’s name<input name="recipientName" required maxLength={100} autoComplete="off" /></label>
             <label>Recipient’s email<input name="recipientEmail" type="email" required maxLength={254} autoComplete="off" /></label>
             <label>Confirm recipient’s email<input name="confirmEmail" type="email" required maxLength={254} autoComplete="off" /></label>
@@ -88,7 +86,7 @@ export default function GiftPage() {
             {error && <p role="alert" className={styles.error}>{error}</p>}
             <button className={styles.action} type="submit">{pending ? "Opening checkout…" : `Continue to checkout · ${price}`}</button>
           </fieldset>
-        </form>}
+        </form>
       </section>
     </main>
     <Footer />

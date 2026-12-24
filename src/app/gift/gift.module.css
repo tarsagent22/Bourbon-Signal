@@ -21,6 +21,7 @@
 .gift a, .card a { color: #eec47b; text-decoration: underline; text-underline-offset: 3px; }
 .card { min-width: 0; padding: clamp(22px, 3vw, 36px); background: linear-gradient(145deg,#241c13,#17130f); border: 1px solid #5b442b; border-radius: 20px; }
 .card p { font-size: 14px; }
+.card .guest { color: #eec47b; font-weight: 600; }
 .card fieldset { min-width: 0; border: 0; }
 .card label { display: block; margin-top: 16px; font-size: 14px; font-weight: 600; }
 .card input, .card select, .card textarea {

@@ -289,7 +289,9 @@ assert.match(alertDelivery, /giftMaintenanceDue = scheduledRun[\s\S]*!alertExecu
 const giftPage = read("src/app/gift/page.tsx");
 assert.match(giftPage, /GIFT_PLANS.founder_lifetime_gift/);
 assert.match(giftPage, /\/api\/gifts\/orders[\s\S]*\/api\/gifts\/checkout/);
-assert.doesNotMatch(giftPage, /annual_gift/);
+assert.doesNotMatch(giftPage, /annual_gift|Sign in to send a gift/);
+assert.match(giftPage, /!isSignedIn && <label>Your email<input name="purchaserEmail" type="email" required/);
+assert.doesNotMatch(read("src/middleware.ts"), /\/gift\/status/, "Stripe returns must allow guest browsers");
 const redemptionPage = read("src/app/gift/redeem/[token]/page.tsx");
 assert.match(redemptionPage, /redirect_url/);
 assert.match(redemptionPage, /no-store/);

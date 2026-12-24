@@ -68,10 +68,13 @@ test("website gift checkout, payment, delivery, redemption and refund use the sa
     charges: { retrieve: async id => ({ id }) },
   };
   const emails = [];
-  const env = { GIFT_REDEMPTION_HASH_SECRET: "g".repeat(40), RESEND_API_KEY: "fixture", DATABASE_URL: "fixture" };
+  const env = { NODE_ENV: "production", GIFT_REDEMPTION_HASH_SECRET: "g".repeat(40), RESEND_API_KEY: "fixture", DATABASE_URL: "fixture" };
   const stubs = {
     "server-only": {},
-    "next/server": { NextResponse: { json: (body, options) => ({ ...body, status: options?.status || 200 }) } },
+    "next/server": { NextResponse: { json: (body, options) => ({
+      ...body, status: options?.status || 200,
+      cookies: { set(name, value, attributes) { cookie = { name, value, attributes }; } },
+    }) } },
     "@clerk/nextjs/server": { auth: async () => ({ userId }), clerkClient: async () => client },
     stripe: class Stripe { constructor() { return stripe; } },
     "@/lib/neon-runtime": { createRuntimeNeonClient: () => sql },
@@ -88,6 +91,7 @@ test("website gift checkout, payment, delivery, redemption and refund use the sa
     "direct-founder-revocation", "membership-server", "gift-activation", "founder-shipping", "founder-shipping-repository"]) {
     stubs["@/lib/" + name] = load("lib/" + name);
   }
+  stubs["@/lib/gift-purchaser"] = load("lib/gift-purchaser");
   const repo = stubs["@/lib/gift-repository"].createGiftRepository();
   const shipping = load("app/api/member/shipping/route");
   const saveAndReadAddress = async () => {
@@ -98,9 +102,17 @@ test("website gift checkout, payment, delivery, redemption and refund use the sa
   };
   const { handleGiftStripeEvent } = load("lib/gift-stripe-webhook");
   const { runGiftDelivery } = load("lib/gift-delivery");
+  let cookie;
+  let origin = "https://www.bourbonsignal.com";
+  const request = (body, orderId) => ({
+    json: async () => body, nextUrl: new URL("https://www.bourbonsignal.com/api/gifts/status?order=" + orderId),
+    cookies: { get: key => key === cookie?.name ? cookie : undefined },
+    headers: new Headers({ origin, "content-type": "application/json", "x-vercel-forwarded-for": "192.0.2.1" }),
+  });
+  const status = id => load("app/api/gifts/status/route").GET(request(null, id));
   const post = name => {
     const route = load("app/api/gifts/" + name + "/route");
-    return body => route.POST({ json: async () => body, nextUrl: { origin: "https://www.bourbonsignal.com" } });
+    return body => route.POST(request(body));
   };
   const order = post("orders"), checkout = post("checkout"), redeem = post("redeem");
   const input = { purchaserRequestId: "unique_id_for_order", plan: "founder_lifetime_gift",
@@ -212,6 +224,92 @@ test("website gift checkout, payment, delivery, redemption and refund use the sa
   await runGiftDelivery({ requestLive: true });
   assert.equal(emails.length, 2);
   assert.equal(emails[1].to[0], "other@example.org");
+
+  // A guest has no Clerk identity. The private cookie follows the Stripe return.
+  assert.equal(cookie, undefined);
+  userId = null;
+  const guest = { ...input, purchaserName: "Taylor", purchaserEmail: " Taylor@example.org ",
+    recipientEmail: "new@example.org", purchaserUserId: "buyer" };
+  assert.equal((await order(input)).status, 400);
+  assert.equal((await order({ ...guest, purchaserEmail: "wrong" })).status, 400);
+  assert.equal((await order({ ...guest, purchaserEmail: "NEW@example.org" })).status, 400);
+  origin = "https://unrelated.example.org";
+  assert.equal((await order(guest)).status, 400);
+  origin = "https://www.bourbonsignal.com";
+  const gift = await order(guest);
+  assert.equal(gift.status, 201);
+  const browser = cookie;
+  assert.equal(browser.name, "__Host-bs-gift");
+  assert.equal(browser.attributes.httpOnly, true);
+  assert.equal(browser.attributes.secure, true);
+  assert.equal(browser.attributes.sameSite, "lax");
+  assert.equal(browser.attributes.path, "/");
+  const stored = await repo.readById(gift.orderId);
+  assert.match(stored.purchaserUserId, /^guest:[0-9a-f]{64}$/);
+  assert.equal(stored.purchaserEmail, "taylor@example.org");
+  assert.equal((await order(guest)).orderId, gift.orderId);
+  assert.equal((await order({ ...guest, purchaserEmail: "changed@example.org" })).status, 409);
+  assert.equal((await status(orderId)).status, 404);
+  assert.equal((await checkout({ orderId })).status, 404);
+  cookie = undefined;
+  assert.equal((await status(gift.orderId)).status, 404);
+  assert.equal((await checkout(gift)).status, 404);
+  const differentBrowser = await order(guest);
+  assert.notEqual(differentBrowser.orderId, gift.orderId);
+  assert.equal((await checkout(gift)).status, 404);
+  assert.equal((await status(gift.orderId)).status, 404);
+  cookie = browser;
+  assert.equal((await checkout(gift)).url, "https://checkout.invalid");
+  const guestSession = sessions.at(-1);
+  const starts = await db.query("SELECT id FROM gift_order_events WHERE gift_order_id = $1 AND event_type = 'guest_checkout_started'", [gift.orderId]);
+  assert.equal(starts.rows.length, 1);
+  await db.transaction(async tx => {
+    const isolated = new stubs["@/lib/gift-repository"].GiftRepository({
+      query: async (q, args) => (await tx.query(q, args)).rows,
+    });
+    assert.equal(await isolated.beginGuestCheckout(differentBrowser.orderId), true);
+    assert.equal(await isolated.beginGuestCheckout(differentBrowser.orderId), false);
+  });
+  assert.equal(guestSession.customer_email, stored.purchaserEmail);
+  assert.equal(guestSession.metadata.purchaser_user_id, stored.purchaserUserId);
+  assert.equal(guestSession.client_reference_id, stored.purchaserUserId);
+  assert.ok(!JSON.stringify([stored, guestSession]).includes(cookie.value));
+  assert.ok(guestSession.cancel_url.endsWith(gift.orderId + "&canceled=1"));
+  assert.equal((await status(gift.orderId)).paymentStatus, "checkout_open");
+  userId = "buyer";
+  assert.equal((await checkout(gift)).url, guestSession.url);
+  assert.equal(sessions.length, 4);
+  userId = null;
+  assert.equal((await repo.claimDueDeliveries()).length, 0);
+  await event("checkout.session.completed", { ...paid, ...guestSession, payment_intent: "pi_guest" }, "evt_guest");
+  assert.equal((await status(gift.orderId)).paymentStatus, "funded");
+  assert.equal((await checkout(gift)).url, guestSession.success_url.replace("&return=1", ""));
+  await runGiftDelivery({ requestLive: true });
+  assert.equal(emails.length, 3);
+  assert.equal(emails.at(-1).to[0], guest.recipientEmail);
+  const guestToken = emails.at(-1).react.redemptionUrl.split("/").at(-1);
+  assert.equal((await redeem({ token: guestToken })).status, 401);
+  userId = "buyer";
+  assert.equal((await redeem({ token: guestToken })).status, 409);
+  users.new = { id: "new", primaryEmailAddressId: "new", publicMetadata: {}, privateMetadata: {},
+    emailAddresses: [{ id: "new", emailAddress: guest.recipientEmail, verification: { status: "unverified" } }] };
+  userId = "new";
+  assert.equal((await redeem({ token: guestToken })).status, 409);
+  users.new.emailAddresses[0].verification.status = "verified";
+  assert.equal((await redeem({ token: guestToken })).status, 200);
+  assert.ok((await status(gift.orderId)).redeemedAt);
+  // New cookies from the same source share a limit. An idempotent retry still works.
+  userId = null;
+  for (let i = 0; i < 6; i++) {
+    cookie = undefined;
+    assert.equal((await order(guest)).status, 201);
+  }
+  cookie = undefined;
+  assert.equal((await order(guest)).status, 429);
+  cookie = browser;
+  assert.equal((await order(guest)).orderId, gift.orderId);
+  cookie = undefined;
+  userId = "buyer";
 
   // Direct checkout and gift activation both retain numbers without creating glass orders.
   const { activateMembership } = stubs["@/lib/membership-server"];
