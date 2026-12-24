@@ -45,7 +45,7 @@ export const PAID_MEMBERSHIP_PLANS: PaidMembershipPlan[] = [
     oneTimePrice: "$50",
     plan: "bib_lifetime",
     description: "Every paid feature for life, with permanent Founder recognition.",
-    features: ["Everything in Barrel Proof for life", "No recurring membership charge", "Founder badge and number", "Numbered Founder’s glass", "Limited to 100 memberships"],
+    features: ["Everything in Barrel Proof for life", "No recurring membership charge", "Founder badge and number", "Limited to 100 memberships"],
     accent: "founder",
     evergreenEmailEligible: false,
   },

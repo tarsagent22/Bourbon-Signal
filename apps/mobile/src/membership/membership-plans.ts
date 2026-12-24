@@ -60,7 +60,6 @@ export const MEMBERSHIP_PLANS: MembershipPlan[] = [
     lifetime: { price: "$50", suffix: " once" },
     features: [
       "Everything in Barrel Proof for life",
-      "Numbered Founder’s glass",
       "Founder badge and number on your profile",
     ],
   },

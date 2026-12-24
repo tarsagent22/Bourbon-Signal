@@ -8,6 +8,8 @@ test("website gift checkout, payment, delivery, redemption and refund use the sa
   const db = new PGlite();
   t.after(() => db.close());
   await db.exec(readFileSync("src/lib/gift-schema.sql", "utf8"));
+  await db.exec(readFileSync("src/lib/founder-shipping-schema.sql", "utf8"));
+  await db.exec(readFileSync("src/lib/referral-schema.sql", "utf8"));
   const sql = {
     query: async (text, params) => (await db.query(text, params)).rows,
     transaction: callback => db.transaction(async tx => {
@@ -46,14 +48,15 @@ test("website gift checkout, payment, delivery, redemption and refund use the sa
     charges: { retrieve: async id => ({ id }) },
   };
   const emails = [];
-  const env = { GIFT_REDEMPTION_HASH_SECRET: "g".repeat(40), RESEND_API_KEY: "fixture" };
+  const env = { GIFT_REDEMPTION_HASH_SECRET: "g".repeat(40), RESEND_API_KEY: "fixture", DATABASE_URL: "fixture" };
   const stubs = {
     "server-only": {},
     "next/server": { NextResponse: { json: (body, options) => ({ ...body, status: options?.status || 200 }) } },
     "@clerk/nextjs/server": { auth: async () => ({ userId }), clerkClient: async () => client },
     stripe: class Stripe { constructor() { return stripe; } },
     "@/lib/neon-runtime": { createRuntimeNeonClient: () => sql },
-    "@/lib/referral-service": {}, "@/lib/growth-events": {},
+    "@neondatabase/serverless": { neon: () => sql }, "@/lib/referral-repository": {},
+    "@/lib/referral-service": {}, "@/lib/growth-events": { mergeGrowthMilestoneMetadata: () => ({}) },
     "@/components/emails/GiftDeliveryEmail": { GiftDeliveryEmail: props => props },
     "@/lib/email-alerts": { getResendClient: () => ({ emails: {
       send: async email => { emails.push(email); return { data: { id: "msg_1" } }; },
@@ -62,10 +65,17 @@ test("website gift checkout, payment, delivery, redemption and refund use the sa
   const load = name => moduleFrom("src/" + name + ".ts", stubs, new Map(), env);
   for (const name of ["entitlements", "membership-trial", "site-mode", "gifts", "gift-tokens", "gift-delivery-policy",
     "gift-repository", "founder-allocation", "founder-reservations", "stripe-plans", "server-entitlements",
-    "direct-founder-revocation", "membership-server", "gift-activation"]) {
+    "direct-founder-revocation", "membership-server", "gift-activation", "founder-shipping", "founder-shipping-repository"]) {
     stubs["@/lib/" + name] = load("lib/" + name);
   }
   const repo = stubs["@/lib/gift-repository"].createGiftRepository();
+  const shipping = load("app/api/member/shipping/route");
+  const saveAndReadAddress = async () => {
+    const address = { recipientName: "Test Member", addressLine1: "123 Test St", city: "Charlotte",
+      stateCode: "NC", postalCode: "28202", countryCode: "US", phone: "7045550187" };
+    assert.equal((await shipping.POST({ json: async () => address })).status, 200);
+    assert.equal((await shipping.GET()).record.recipientName, address.recipientName);
+  };
   const { handleGiftStripeEvent } = load("lib/gift-stripe-webhook");
   const { runGiftDelivery } = load("lib/gift-delivery");
   const post = name => {
@@ -134,6 +144,8 @@ test("website gift checkout, payment, delivery, redemption and refund use the sa
   assert.equal((await redeem({ token })).founderNumber, 1);
   assert.equal(users.buyer.publicMetadata.tier, undefined);
   const metadata = users.friend.publicMetadata;
+  assert.equal(metadata.founderGlassIncluded, false);
+  await saveAndReadAddress();
   const tier = () => stubs["@/lib/server-entitlements"].resolveServerEffectiveMembershipTier(metadata);
   assert.equal(await tier(), "bottled-in-bond");
   assert.equal(stubs["@/lib/membership-trial"].hasActiveGiftMembership(metadata), true);
@@ -170,4 +182,21 @@ test("website gift checkout, payment, delivery, redemption and refund use the sa
   await runGiftDelivery({ requestLive: true });
   assert.equal(emails.length, 2);
   assert.equal(emails[1].to[0], "other@example.org");
+
+  // Direct checkout and gift activation both retain numbers without creating glass orders.
+  const { activateMembership } = stubs["@/lib/membership-server"];
+  const lifetime = { tier: "bottled-in-bond", plan: "bib_lifetime" };
+  const attempt = await repo.reserveDirectFounder("buyer", "founder_new");
+  await repo.attachDirectFounderCheckout("buyer", attempt.attemptId, "cs_direct");
+  const direct = { ...lifetime, founderCheckoutAttemptId: attempt.attemptId, checkoutSessionId: "cs_direct" };
+  await activateMembership("buyer", direct);
+  await activateMembership("buyer", direct);
+  assert.equal(users.buyer.publicMetadata.founderNumber, attempt.founderNumber);
+  await saveAndReadAddress();
+  userId = "founder";
+  await activateMembership("founder", lifetime);
+  await saveAndReadAddress();
+  const orders = await stubs["@/lib/founder-shipping-repository"].listFounderShippingForOwner();
+  assert.equal(orders.length, 1);
+  assert.equal(orders[0].founderNumber, 100, "only the original Founder appears in glass fulfillment");
 });

@@ -6,7 +6,6 @@ import {
   normalizeFounderFulfillment,
   normalizeFounderShippingSubmission,
 } from "../src/lib/founder-shipping.ts";
-import { shouldOfferFounderGlassClaim } from "../src/lib/founder-glass-claim.ts";
 import {
   founderShipmentCorrectionIdempotencyKey,
   founderShipmentEmailCopy,
@@ -30,10 +29,12 @@ assert.deepEqual(memberShippingEligibility({ tier: "standard", membershipStatus:
 assert.deepEqual(memberShippingEligibility({ tier: "barrel", membershipStatus: "active" }), { eligible: true, founderNumber: null });
 assert.deepEqual(memberShippingEligibility({ tier: "free", membershipStatus: "free" }), { eligible: false, founderNumber: null });
 
-assert.equal(shouldOfferFounderGlassClaim({ ok: true, tier: "bottled-in-bond", plan: "bib_lifetime" }), true);
-assert.equal(shouldOfferFounderGlassClaim({ ok: true, tier: "barrel", plan: "barrel_monthly" }), false);
-assert.equal(shouldOfferFounderGlassClaim({ ok: true, tier: "bottled-in-bond", plan: "barrel_monthly" }), false);
-assert.equal(shouldOfferFounderGlassClaim({ ok: false, tier: "bottled-in-bond", plan: "bib_lifetime" }), false);
+assert.deepEqual(memberShippingEligibility({ ...founderMetadata, founderGlassIncluded: false }),
+  { eligible: true, founderNumber: null }, "new Founders can save addresses without ordering glasses");
+assert.deepEqual(memberShippingEligibility({ ...founderMetadata, founderNumber: 31 }),
+  { eligible: true, founderNumber: 31 }, "an existing benefit follows the member, not a number range");
+assert.deepEqual(memberShippingEligibility({ ...founderMetadata, founderNumber: null, memberNumber: 9, memberNumberVersion: "signup-order-v1" }),
+  { eligible: true, founderNumber: null }, "a signup number does not establish a glass claim");
 
 const valid = normalizeFounderShippingSubmission({
   recipientName: "  Chandler   Todd ",
@@ -120,7 +121,6 @@ assert.deepEqual(founderShipmentEmailCopy("shipment"), {
 const page = read("src/app/founder-shipping/page.tsx");
 const settings = read("src/app/settings/SettingsPageClient.tsx");
 const successPage = read("src/app/success/page.tsx");
-const founderClaimDialog = read("src/components/FounderGlassClaimDialog.tsx");
 const shippingPanel = read("src/components/MemberShippingProfile.tsx");
 const shippingApi = read("src/app/api/member/shipping/route.ts");
 const navigation = read("src/components/Navigation.tsx");
@@ -137,17 +137,15 @@ const packageJson = read("package.json");
 assert.match(middleware, /"\/founder-shipping\(\.\*\)"/);
 assert.match(middleware, /"\/api\/member\/shipping\(\.\*\)"/);
 assert.match(page, /redirect\("\/settings#shipping"\)/);
-assert.match(successPage, /shouldOfferFounderGlassClaim\(payload\)/, "the prompt decision uses the verified checkout-sync payload");
 assert.match(successPage, /syncStartedRef/, "checkout activation runs once rather than canceling itself when status changes");
-assert.match(successPage, /await user\.reload\(\)\.catch\(/, "a transient Clerk reload failure cannot suppress a verified Founder claim prompt");
-assert.match(successPage, /FounderGlassClaimDialog/);
-assert.match(founderClaimDialog, /role="dialog"/);
-assert.match(founderClaimDialog, /aria-modal="true"/);
-assert.match(founderClaimDialog, /Want to claim your one-of-a-kind Founder(?:&apos;|’|'|\u2019)s glass\?/);
-assert.match(founderClaimDialog, /href="\/settings#shipping"/);
-assert.match(founderClaimDialog, /Enter shipping information/);
-assert.match(founderClaimDialog, /Set up alerts instead/);
-assert.doesNotMatch(founderClaimDialog, /name=["'](?:address|addressLine|postalCode|phone)|<input|<textarea|<select/, "the popup routes to the private profile rather than collecting PII itself");
+assert.match(successPage, /await user\.reload\(\)\.catch\([\s\S]*router\.push\(ALERTS_WELCOME_URL\)/);
+for (const path of [
+  "src/lib/membership-plan-catalog.ts", "src/lib/faq-content.ts", "src/app/success/page.tsx",
+  "src/app/gift/page.tsx", "src/app/gift/redeem/[token]/RedemptionClient.tsx",
+  "src/components/emails/GiftDeliveryEmail.tsx", "apps/mobile/src/membership/membership-plans.ts",
+]) {
+  assert.doesNotMatch(read(path), /FounderGlassClaim|numbered [^.\n]*glass|Founder(?:’s|'s)? glass|settings#shipping/i, path);
+}
 assert.match(settings, /MemberShippingProfile/);
 assert.match(settings, />Manage account</);
 for (const section of ["personal", "membership", "shipping", "communications", "security"]) {
@@ -169,6 +167,7 @@ assert.match(shippingPanel, /Your shipping information is private and used only 
 assert.match(shippingPanel, /fulfillment partners or carriers only when necessary for delivery/);
 assert.doesNotMatch(shippingPanel, /owner fulfillment view/);
 assert.match(shippingApi, /memberShippingEligibility/);
+assert.match(shippingApi, /founderGlassIncluded: user\.publicMetadata\.founderGlassIncluded/);
 assert.match(shippingApi, /status:\s*403/);
 assert.match(shippingApi, /saveFounderShippingSubmission/);
 assert.match(shippingApi, /attachFounderNumberToShippingProfile/, "opening the profile reconciles a newly assigned founder number");

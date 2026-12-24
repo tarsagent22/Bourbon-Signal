@@ -23,7 +23,7 @@ export function GiftDeliveryEmail(props: {
           <Text style={{ color: "#ded3bd", fontSize: "14px", lineHeight: 1.65 }}>
             {props.annual
               ? "This annual gift gives exactly one year of access from redemption and does not renew. No subscription or automatic renewal is created."
-              : `This Founder gift includes lifetime access and a numbered Founder glass${props.founderNumber ? ` reserved as #${props.founderNumber}` : ""}.`}
+              : `Your gift includes lifetime access to every Barrel Proof feature and a Founder badge.${props.founderNumber ? ` We’ve reserved Founder #${props.founderNumber} for you.` : ""}`}
           </Text>
           <Text style={{ color: "#ded3bd", fontSize: "14px", lineHeight: 1.65 }}>Redeem on the Bourbon Signal website with the email address that received this gift. If you already subscribe, cancel renewal separately to avoid future charges.</Text>
           <Button href={props.redemptionUrl} style={{ display: "block", marginTop: "24px", padding: "15px 22px", borderRadius: "9px", backgroundColor: "#dca12e", color: "#171009", fontSize: "14px", fontWeight: 800, textAlign: "center", textDecoration: "none" }}>Redeem your gift</Button>

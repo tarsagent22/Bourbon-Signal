@@ -204,6 +204,8 @@ export async function activateMembership(userId: string, input: {
       subscribedAt: stringValue(user.publicMetadata?.subscribedAt) || now,
       membershipUpdatedAt: now,
       ...(founderNumber ? { founderNumber } : {}),
+      // Existing Founders keep their original benefit, including on checkout retries.
+      ...(founderNumber && !clerkAlreadyFounder ? { founderGlassIncluded: false } : {}),
       ...(input.stripeCustomerId ? { stripeCustomerId: input.stripeCustomerId } : {}),
     },
   });
@@ -275,7 +277,7 @@ export async function activateGiftMembership(userId: string, order: GiftOrderRec
       giftPreviousMembership: previousMembership,
       subscribedAt: stringValue(publicMetadata.subscribedAt) || now,
       membershipUpdatedAt: now,
-      ...(order.founderNumber ? { founderNumber: order.founderNumber } : {}),
+      ...(order.founderNumber ? { founderNumber: order.founderNumber, founderGlassIncluded: false } : {}),
     },
   });
 }

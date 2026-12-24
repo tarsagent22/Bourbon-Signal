@@ -50,7 +50,9 @@ async function memberShippingContext() {
     membershipStatus: durableTier === "free" ? "canceled" : "active",
     plan: durableTier === "free" ? "free" : user.publicMetadata.plan,
     founderNumber: user.publicMetadata.founderNumber,
+    founderGlassIncluded: user.publicMetadata.founderGlassIncluded,
     memberNumber: user.publicMetadata.memberNumber,
+    memberNumberVersion: user.publicMetadata.memberNumberVersion,
   });
   if (!eligibility.eligible && !(await getReferralRepository().hasGlassRewards(userId))) {
     return { error: NextResponse.json({ error: "Paid membership or an earned referral glass is required" }, { status: 403 }) } as const;

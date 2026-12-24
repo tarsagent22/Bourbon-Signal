@@ -55,9 +55,11 @@ export function memberShippingEligibility(metadata: unknown) {
   const number = founderNumber(metadataValue(metadata, "founderNumber"))
     || (metadataValue(metadata, "memberNumberVersion") !== 'signup-order-v1' ? founderNumber(metadataValue(metadata, "memberNumber")) : null);
   const eligible = tier !== "free";
+  // Older purchases predate this flag. A Founder number alone no longer creates a glass order.
+  const includesGlass = metadataValue(metadata, "founderGlassIncluded") !== false;
   return {
     eligible,
-    founderNumber: eligible && tier === "bottled-in-bond" ? number : null,
+    founderNumber: eligible && tier === "bottled-in-bond" && includesGlass ? number : null,
   };
 }
 

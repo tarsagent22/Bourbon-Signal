@@ -6,8 +6,6 @@ import Link from "next/link";
 import { useUser } from "@clerk/nextjs";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
-import FounderGlassClaimDialog from "@/components/FounderGlassClaimDialog";
-import { shouldOfferFounderGlassClaim, type CheckoutSyncPayload } from "@/lib/founder-glass-claim";
 
 const ALERTS_WELCOME_URL = "/alerts?welcome=1&from=checkout";
 
@@ -17,7 +15,6 @@ function SuccessContent() {
   const sessionId = searchParams.get("session_id");
   const { user, isLoaded } = useUser();
   const [activationStatus, setActivationStatus] = useState<"idle" | "syncing" | "active" | "error">("idle");
-  const [showFounderGlassPrompt, setShowFounderGlassPrompt] = useState(false);
   const syncStartedRef = useRef(false);
   const mountedRef = useRef(true);
   const redirectTimerRef = useRef<number | null>(null);
@@ -40,26 +37,17 @@ function SuccessContent() {
       body: JSON.stringify({ sessionId }),
     })
       .then(async (res) => {
-        const payload = await res.json().catch(() => ({})) as CheckoutSyncPayload;
-        if (!res.ok) throw new Error("Could not activate membership");
+        const payload = await res.json();
+        if (!res.ok || payload?.ok !== true) throw new Error("Could not activate membership");
         await user.reload().catch(() => undefined);
         if (!mountedRef.current) return;
         setActivationStatus("active");
-        if (shouldOfferFounderGlassClaim(payload)) {
-          setShowFounderGlassPrompt(true);
-          return;
-        }
         redirectTimerRef.current = window.setTimeout(() => router.push(ALERTS_WELCOME_URL), 2200);
       })
       .catch(() => {
         if (mountedRef.current) setActivationStatus("error");
       });
   }, [isLoaded, router, sessionId, user]);
-
-  function dismissFounderGlassPrompt() {
-    setShowFounderGlassPrompt(false);
-    router.push(ALERTS_WELCOME_URL);
-  }
 
   return (
     <div
@@ -208,7 +196,6 @@ function SuccessContent() {
           Set Up Alerts →
         </Link>
       </div>
-      {showFounderGlassPrompt ? <FounderGlassClaimDialog onDismiss={dismissFounderGlassPrompt} /> : null}
     </div>
   );
 }
