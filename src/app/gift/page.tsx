@@ -64,7 +64,7 @@ export default function GiftPage() {
         <h1>Gift a lifetime membership</h1>
         <p>Give someone every Barrel Proof feature for life, including unlimited bottle alerts, the full Intel feed and My Shelf.</p>
         <p className={styles.price}>{price} <span>One payment · No renewals</span></p>
-        <p>They’ll get a Founder badge, a member number and a matching numbered glass. Only 100 Founder memberships are available. We check availability before payment.</p>
+        <p>They’ll get a Founder badge and a unique Founder number. We offer 100 spots and check availability before payment.</p>
         <p className={styles.note}>Already received a gift? Open the link in your email to redeem it. <a href="/support">Get help</a></p>
       </header>
       <section className={styles.card}>

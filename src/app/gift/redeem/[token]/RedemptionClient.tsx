@@ -9,7 +9,6 @@ export default function RedemptionClient({ token, redirectUrl }: { token: string
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-  const [founder, setFounder] = useState(false);
   const destination = encodeURIComponent(redirectUrl);
 
   async function redeem() {
@@ -22,7 +21,6 @@ export default function RedemptionClient({ token, redirectUrl }: { token: string
       });
       const result = await response.json();
       if (!response.ok) { setError(result.error || "We couldn’t redeem this gift."); return; }
-      setFounder(Boolean(result.founderNumber));
       setSuccess(result.founderNumber ? `You’re Founder #${result.founderNumber}. Your lifetime membership is active.`
         : result.accessExpiresAt ? `Your membership is active through ${new Date(result.accessExpiresAt).toLocaleDateString()}.` : "Your gift is active.");
       await user?.reload().catch(() => undefined);
@@ -37,7 +35,7 @@ export default function RedemptionClient({ token, redirectUrl }: { token: string
     <h1 style={{ fontFamily: "var(--font-playfair)", fontSize: 38 }}>{success ? "Gift redeemed" : "Redeem your gift"}</h1>
     {success ? <>
       <p role="status">{success}</p>
-      <a className={styles.action} href={founder ? "/settings#shipping" : "/dashboard"}>{founder ? "Claim your numbered glass" : "Go to dashboard"}</a>
+      <a className={styles.action} href="/dashboard">Go to dashboard</a>
     </> : <>
       <p>Use the account whose verified primary email received this gift. Only the recipient can redeem it.</p>
       {!isLoaded ? <p role="status">Checking your account…</p> : isSignedIn ? <>
