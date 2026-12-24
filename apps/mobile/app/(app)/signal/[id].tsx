@@ -20,6 +20,8 @@ import { reportDateTime, signalStoreContact } from "../../../src/signals/store-c
 import { ActivityIndicator, Alert, Image, Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { MobileApiError } from "../../../src/api/client";
 import { relativeSignalTime, presentSignal, signalMemberTagLabel, signalCardStatusLabel } from "../../../src/api/presentation";
+import { FounderTag } from "../../../src/components/FounderBadge";
+import { publicFounderSerial } from "../../../../../shared/founder-badge";
 import type { HuntOutcome, MemberPreferences, Signal } from "../../../src/api/types";
 import { useMobileApi } from "../../../src/hooks/useMobileApi";
 import { addSignalBottleToCollection } from "../../../src/interactions/member-interactions";
@@ -156,6 +158,7 @@ export default function SignalDetailScreen() {
   const presented = signal ? presentSignal(signal) : null;
   const reportedAt = signal ? reportAge(signal).value : null;
   const memberTag = signal ? signalMemberTagLabel(signal) : "";
+  const serial = publicFounderSerial(signal?.source.actor);
   const bottleProfile = signal && preferences ? bottleProfileState(signal.bottle, preferences) : null;
   const inCellar = bottleProfile?.inCellar === true;
   const shelfEntry = signal && preferences ? collectionBottleForIdentity(signal.bottle, preferences.collectionPreferences.bottles) : null;
@@ -288,7 +291,7 @@ export default function SignalDetailScreen() {
           {fromSightingPin === "1" && signal.source.reportMode === "seen_in_store"
             ? <Text style={styles.reporter}>Seen by {presented?.reporter || "a member"} {relativeSignalTime(signal.timing.reportedAt || signal.timing.displayAt)}</Text>
             : presented?.reporter ? <Text style={styles.reporter}>Reported by {presented.reporter}</Text> : null}
-          {memberTag ? <View style={styles.memberTag}><Text style={styles.memberTagText}>{memberTag}</Text></View> : null}
+          {serial ? <FounderTag serial={serial} /> : memberTag ? <View style={styles.memberTag}><Text style={styles.memberTagText}>{memberTag}</Text></View> : null}
           {!presented?.reporter && !memberTag ? <Text style={styles.source}>Community report</Text> : null}
           {signal?.source.actor?.badges?.length?<View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{signal.source.actor.badges.map(badge=><Text key={badge} style={{color:colors.accent,fontSize: typeScale.small}}>{badge}</Text>)}</View>:null}
         </View> : null}

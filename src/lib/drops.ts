@@ -85,6 +85,7 @@ export interface DropLocation {
 }
 
 export interface GroupedDrop {
+  founderSerial?: string | null;
   displayName: string;
   event_type: string;
   rarity_tier: string;

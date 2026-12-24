@@ -17,6 +17,8 @@ import {
 import { CellarBottleArtwork } from "./CellarBottleArtwork";
 import { reportAge } from "../signals/report-age";
 import { colors, fonts, typeScale } from "../theme";
+import { FounderTag } from "./FounderBadge";
+import { publicFounderSerial } from "../../../../shared/founder-badge";
 
 export function CommunityPostCard({
   signal,
@@ -45,6 +47,7 @@ export function CommunityPostCard({
   const local = signal.bottle.scarcity;
   const member = signalMemberTagLabel(signal) || "Member";
   const name = signal.source.actor?.displayName || member;
+  const serial = signal.source.type === "member" ? publicFounderSerial(signal.source.actor) : null;
   const note = signal.evidence.summary?.trim();
   useEffect(() => {
     setFailed(false);
@@ -67,11 +70,11 @@ export function CommunityPostCard({
         ]}
       >
         <View style={s.header}>
-          <View style={s.identity}>
-            <Text numberOfLines={1} style={s.name}>
+          <View style={[s.identity, serial && s.founderIdentity]}>
+            {(!serial || name !== member) && <Text numberOfLines={1} style={s.name}>
               {name}
-            </Text>
-            {name !== member ? (
+            </Text>}
+            {serial ? <FounderTag serial={serial} /> : name !== member ? (
               <Text numberOfLines={1} style={s.member}>
                 {member}
               </Text>
@@ -336,6 +339,7 @@ const s = StyleSheet.create({
     lineHeight: 18,
     fontWeight: "800",
   },
+  founderIdentity: { flexDirection: "column", gap: 4, alignItems: "flex-start" },
   member: { color: colors.muted, fontSize: typeScale.micro, lineHeight: 15 },
   time: { color: colors.muted, fontSize: typeScale.micro, lineHeight: 15 },
   badges: { flexDirection: "row", gap: 3, minHeight: 32, alignItems: "center" },

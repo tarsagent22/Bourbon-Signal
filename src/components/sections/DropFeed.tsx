@@ -1,4 +1,6 @@
 "use client";
+import { FounderBadge } from "@/components/FounderBadge";
+import { publicFounderSerial } from "../../../shared/founder-badge";
 
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
@@ -142,6 +144,7 @@ function memberSightingToGrouped(sighting: MemberSighting, store?: Store): Group
     signalId: `member:${sighting.id}`,
     signalKind: "availability",
     signalLabel: "Member sighting",
+    founderSerial: publicFounderSerial(sighting.reporterPublicIdentity),
     confidenceTier: "member_sighting",
     availabilityScope: "exact",
     exactStore: true,
@@ -1012,8 +1015,11 @@ export function FeedRow({ drop, isNew, index, isFreeUser, readOnly = false, repo
         ) : null}
 
         {isUserSighting ? (
-          <div style={{ marginTop: "8px", display: "inline-flex", alignItems: "center", gap: "6px", border: "1px solid rgba(196,148,58,0.28)", background: "rgba(196,148,58,0.09)", borderRadius: "999px", padding: "5px 8px", color: "rgba(232,201,122,0.95)", fontFamily: "var(--font-jetbrains)", fontSize: "9px", fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase" }}>
-            Member sighting
+          <div style={{ marginTop: "8px", display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px" }}>
+            <span style={{ border: "1px solid rgba(196,148,58,0.28)", background: "rgba(196,148,58,0.09)", borderRadius: "999px", padding: "5px 8px", color: "rgba(232,201,122,0.95)", fontFamily: "var(--font-jetbrains)", fontSize: "9px", fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase" }}>
+              Member sighting
+            </span>
+            {drop.founderSerial ? <FounderBadge serial={drop.founderSerial} compact /> : null}
           </div>
         ) : null}
 
@@ -1123,6 +1129,7 @@ export function FeedRow({ drop, isNew, index, isFreeUser, readOnly = false, repo
                 Member sighting
               </span>
             ) : null}
+            {isUserSighting && drop.founderSerial ? <FounderBadge serial={drop.founderSerial} compact /> : null}
             {!distilleryMeta && stateLabel && (
               <span
                 style={{

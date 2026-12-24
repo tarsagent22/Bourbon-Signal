@@ -38,6 +38,10 @@ test("website gift checkout, payment, delivery, redemption and refund use the sa
   };
 
   let userId = "buyer";
+  const { communityFounderNumbers, withCurrentFounder } = moduleFrom("src/lib/community-founders.ts");
+  const oldPost = { reporterUserId: "friend", reporterPublicIdentity: { kind: "member", number: 212, displayName: "Scout" } };
+  const founderNumbers = () => communityFounderNumbers(sql, [oldPost, { reporterUserId: "buyer" }, { reporterUserId: "founder" }]);
+  const refreshed = async post => withCurrentFounder(post, await founderNumbers());
   const users = Object.fromEntries(["buyer", "friend", "other", "founder"].map(id => [id, {
     id, primaryEmailAddressId: id, emailAddresses: [{ id, emailAddress: id + "@example.org", verification: { status: "verified" } }],
     publicMetadata: {}, privateMetadata: {},
@@ -154,6 +158,12 @@ test("website gift checkout, payment, delivery, redemption and refund use the sa
   assert.equal((await redeem({ token })).status, 409);
   userId = "friend";
   const result = await redeem({ token });
+  const upgraded = await refreshed(oldPost);
+  assert.equal(upgraded.reporterPublicIdentity.kind, "founder");
+  assert.equal(upgraded.reporterPublicIdentity.number, 1);
+  assert.equal(upgraded.reporterPublicIdentity.displayName, "Scout");
+  assert.equal((await founderNumbers()).get("founder"), 100);
+  assert.equal((await founderNumbers()).has("buyer"), false);
   assert.equal(result.status, 200);
   assert.equal(result.founderNumber, 1);
   assert.equal(result.accessExpiresAt, null);
@@ -168,13 +178,17 @@ test("website gift checkout, payment, delivery, redemption and refund use the sa
   const charge = { object: "charge", id: "ch_1", metadata: paid.metadata, payment_intent: "pi_1" };
   stripe.charges.retrieve = async id => id === charge.id ? charge : { id };
   await event("charge.dispute.created", { object: "dispute", charge: charge.id });
+  assert.equal((await refreshed(upgraded)).reporterPublicIdentity, undefined);
   assert.equal(await tier(), "free");
   await event("charge.dispute.closed", { object: "dispute", charge: charge.id, status: "won" });
+  assert.equal((await refreshed(oldPost)).reporterPublicIdentity.number, 1);
   assert.equal(await tier(), "bottled-in-bond");
   assert.equal(metadata.founderNumber, 1);
   await event("charge.refunded", { object: "charge", id: "ch_1", amount: 5000, amount_refunded: 5000, refunded: true, metadata: paid.metadata });
   assert.equal(await tier(), "free");
   assert.equal(metadata.founderNumber, null);
+  assert.equal((await refreshed(upgraded)).reporterPublicIdentity, undefined);
+  assert.equal(await refreshed(oldPost), oldPost);
   assert.equal((await redeem({ token })).status, 409);
   assert.equal((await repo.founderAvailability()).claimed, 2);
 
@@ -203,11 +217,13 @@ test("website gift checkout, payment, delivery, redemption and refund use the sa
   const { activateMembership } = stubs["@/lib/membership-server"];
   const lifetime = { tier: "bottled-in-bond", plan: "bib_lifetime" };
   const attempt = await repo.reserveDirectFounder("buyer", "founder_new");
+  assert.equal((await founderNumbers()).has("buyer"), false);
   await repo.attachDirectFounderCheckout("buyer", attempt.attemptId, "cs_direct");
   const direct = { ...lifetime, founderCheckoutAttemptId: attempt.attemptId, checkoutSessionId: "cs_direct" };
   await activateMembership("buyer", direct);
   await activateMembership("buyer", direct);
   assert.equal(users.buyer.publicMetadata.founderNumber, attempt.founderNumber);
+  assert.equal((await founderNumbers()).get("buyer"), attempt.founderNumber);
   await saveAndReadAddress();
   userId = "founder";
   await activateMembership("founder", lifetime);

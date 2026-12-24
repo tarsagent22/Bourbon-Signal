@@ -1,0 +1,29 @@
+.compact {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px 5px 6px;
+  background: linear-gradient(110deg, #3b2910, #22190d);
+  border: 1px solid #84612f;
+  border-radius: 999px;
+  color: #ffdc8c;
+  font: 700 13px/1.3 var(--font-jetbrains);
+  white-space: nowrap;
+}
+.pass { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }
+.medal { position: relative; width: 104px; flex: none; filter: drop-shadow(0 4px 7px #0006); }
+.medal img { display: block; }
+.medal b {
+  position: absolute;
+  top: 53%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font: 900 17px/1 var(--font-playfair);
+  color: #2b1806;
+  letter-spacing: -.4px;
+  font-variant-numeric: lining-nums tabular-nums;
+  text-shadow: 0 1px #fff2a3;
+}
+.info { display: grid; gap: 6px; }
+.kicker { text-transform: uppercase; letter-spacing: 1.4px; font: 700 10px/1.3 var(--font-jetbrains); color: #f4c474; }
+.caption { font-size: 13px; color: var(--color-text-secondary); }

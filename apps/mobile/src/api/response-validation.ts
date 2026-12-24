@@ -55,6 +55,7 @@ const bottles = obj({ bottles: arr(v => record(v) && [v.canonicalName, v.name, v
 const outcome = obj({ contractVersion: mobileVersion, outcome: nullable(obj({ signalId: str, availabilityEpisodeId: str, outcome: one('found_it','gone_when_checked','didnt_go'), sourceType: one('member','retailer','trusted_source','release_source'), stateCode: nullable(str), submittedAt: str, updatedAt: str })) });
 const shipping = obj({ recipientName: str, addressLine1: str, addressLine2: nullable(str), city: str, stateCode: str, postalCode: str, phone: str });
 const achievement = obj({ points: num, currentWeeklyStreak: num, longestWeeklyStreak: num, eligibleSightings: num, helpfulSightings: num, photoSightings: num,
+  founderNumber: optional(num),
   featuredBadgeIds: optional(v=>strings(v)&&Array.isArray(v)&&v.length<=3), metricsAvailable: optional(bool),
   badges: arr(obj({ id: str, label: str, tier: optional(str), earnedAt: str, pointsAwarded: num })),
   badgeProgress: arr(obj({ id: str, label: str, tier: optional(str), current: num, target: num, earned: bool, description: optional(str),category:optional(str),unit:optional(str),rules:optional(str),pointsAwarded:optional(num),context:optional(str) })) });

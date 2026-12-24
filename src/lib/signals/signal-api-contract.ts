@@ -2,6 +2,7 @@ import type { CanonicalSignal, SignalSourceType } from "./signal-contract.ts";
 import { buildSignalFeedAreaDirectory, type SignalFeedAreaDirectory } from "../feed-area-options.ts";
 import { communityDisplayNameFromMetadata, communityDisplayNameSeparateFromIdentity } from "../community-display-name.ts";
 import { normalizeMemberProfilePreferences } from "../member-profile-preferences.ts";
+import { founderSerial } from "../../../shared/founder-badge.ts";
 
 export const SIGNAL_API_VERSION = "bourbon-signal/mobile-api@1" as const;
 export const SIGNAL_API_ERROR_VERSION = "bourbon-signal/api-error@1" as const;
@@ -122,7 +123,7 @@ export function buildSignalMemberProfile(
     canSubmitSightings: boolean;
   },
 ): SignalMemberProfileResponse {
-  const identity = publicSignalIdentityFromMetadata(metadata) || null;
+  const identity = publicSignalIdentityFromMetadata(metadata, access.tier) || null;
   const customDisplayName = communityDisplayNameSeparateFromIdentity(communityDisplayNameFromMetadata(metadata), identity?.label);
   return {
     contractVersion: SIGNAL_API_VERSION,
@@ -171,9 +172,10 @@ function positiveNumber(value: unknown) {
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
-export function publicSignalIdentityFromMetadata(metadata: unknown): PublicSignalIdentity | undefined {
+export function publicSignalIdentityFromMetadata(metadata: unknown, effectiveTier?: string): PublicSignalIdentity | undefined {
   const source = record(metadata);
-  const founderNumber = positiveNumber(source.founderNumber);
+  const founderNumber = effectiveTier === undefined || effectiveTier === "bottled-in-bond"
+    ? Number(founderSerial(source.founderNumber)) : null;
   if (founderNumber) return { kind: "founder", number: founderNumber, label: `Founder #${founderNumber}` };
   const memberNumber = positiveNumber(source.memberNumber);
   return memberNumber ? { kind: "member", number: memberNumber, label: `Member #${memberNumber}` } : undefined;

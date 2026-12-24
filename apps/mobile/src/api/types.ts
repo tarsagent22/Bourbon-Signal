@@ -451,6 +451,7 @@ export interface SightingSubmissionResponse {
 }
 
 export interface AchievementSummary {
+  founderNumber?: number;
   points: number;
   currentWeeklyStreak: number;
   longestWeeklyStreak: number;

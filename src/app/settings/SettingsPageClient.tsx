@@ -5,6 +5,8 @@ import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
 import MemberShippingProfile from "@/components/MemberShippingProfile";
 import MemberReferralLink from "@/components/MemberReferralLink";
+import { FounderBadge } from "@/components/FounderBadge";
+import { membershipFounderSerial } from "../../../shared/founder-badge";
 import { useAuth } from "@/lib/auth";
 import styles from "./settings.module.css";
 
@@ -16,7 +18,7 @@ const MEMBERSHIP_LABELS: Record<string, string> = {
 };
 
 function SettingsPageContent({ ownerPreview }: { ownerPreview?: ReactNode }) {
-  const { user, signOut, memberTier, memberNumber, entitlements } = useAuth();
+  const { user, signOut, memberTier, entitlements } = useAuth();
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [profileSaving, setProfileSaving] = useState(false);
@@ -48,7 +50,7 @@ function SettingsPageContent({ ownerPreview }: { ownerPreview?: ReactNode }) {
   const isPaid = memberTier !== "free";
   const canSaveShipping = isPaid || hasReferralGlass;
   const membershipLabel = MEMBERSHIP_LABELS[memberTier] || "Bourbon Signal member";
-  const founderNumber = memberNumber ? `#${String(memberNumber).padStart(3, "0")}` : null;
+  const serial = membershipFounderSerial(memberTier, user?.publicMetadata?.founderNumber);
 
   async function savePersonalInformation(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -140,8 +142,10 @@ function SettingsPageContent({ ownerPreview }: { ownerPreview?: ReactNode }) {
           </div>
           <div className={styles.membershipRow}>
             <div>
-              <strong>{membershipLabel}</strong>
-              {founderNumber ? <span>Founder {founderNumber}</span> : <span>{isPaid ? "Paid membership" : "Free membership"}</span>}
+              {serial ? <FounderBadge serial={serial} /> : <>
+                <strong>{membershipLabel}</strong>
+                <span>{isPaid ? "Paid membership" : "Free membership"}</span>
+              </>}
             </div>
             {isPaid ? (
               <button className={styles.secondaryButton} type="button" onClick={() => setBillingHelpOpen((open) => !open)} aria-expanded={billingHelpOpen} aria-controls="billing-help">
