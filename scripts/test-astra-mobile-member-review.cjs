@@ -129,6 +129,7 @@ test('MM-03 account and dedicated profile isolate late reads and mutations acros
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }) },
     '../../../src/hooks/useMobileApi': { useMobileApi: () => currentApi }, '../../../src/hooks/useScreenRevalidation': { useScreenRevalidation: f => { refresh = f; } }, '../../../src/hooks/useAccessibleStatus': { useAccessibleStatus() {} }, '../../../src/push/push-registration': {},
     '../../../src/rewards/RewardUI': { rewardStyles: {}, RewardEmblem: 'RewardEmblem' },
+    '../../../src/components/FounderBadge': { FounderBadge: 'FounderBadge' },
     '../../../src/components/MemberScreen': { memberScreenStyles: {}, PageHeading: 'PageHeading', MemberCard: 'MemberCard', SectionTitle: 'SectionTitle', DataRow: 'DataRow', ErrorState: 'ErrorState', LoadingState: 'LoadingState' },
   };
   const account = loadWithMocks(root + '/apps/mobile/app/(app)/(tabs)/hq.tsx', mocks);
@@ -153,6 +154,11 @@ test('MM-03 account and dedicated profile isolate late reads and mutations acros
   pending[0]({allowed:true}); pending[1]({profile:profile('Account A private display')}); pending[2]({balance:12345,catalog:[],redemptions:[]}); pending[3]({badges:[{label:'A private badge'}]}); pending[4]({profile:profile('Account A mutation')});
   await oldLoad; await new Promise(resolve=>setImmediate(resolve));
   assert.equal(JSON.stringify(instance.states),before,'late profile, points, achievements and edit results cannot update B');
+  const founder = { ...profile('B'), membership: { tier: 'bottled-in-bond' }, identity: { kind: 'founder', number: 25, label: 'Founder #25' } };
+  instance.states[1] = founder;
+  assert.equal(elements(render(account)).find(e => e.type === 'FounderBadge')?.props.serial, '025');
+  instance.states[1] = { ...founder, membership: { tier: 'free' } };
+  assert.ok(!elements(render(account)).some(e => e.type === 'FounderBadge'));
   render(editor); assert.equal(instance.states[1],null,'B editor never inherits A profile');
   const bKey=currentKey;auth={...auth,sessionId:'session-B-new'};render(account);assert.notEqual(currentKey,bKey);
   const lastSignedInKey=currentKey;
