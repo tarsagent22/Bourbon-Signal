@@ -290,6 +290,15 @@ const giftPage = read("src/app/gift/page.tsx");
 assert.match(giftPage, /GIFT_PLANS.founder_lifetime_gift/);
 assert.match(giftPage, /\/api\/gifts\/orders[\s\S]*\/api\/gifts\/checkout/);
 assert.doesNotMatch(giftPage, /annual_gift|Sign in to send a gift/);
+assert.match(giftPage, /One payment\. No renewals\./);
+assert.match(giftPage, /No account needed to send a gift/);
+assert.match(giftPage, /email the recipient a link/);
+assert.match(giftPage, /numbered gold Founder badge/i);
+assert.ok(giftPage.indexOf("Received a gift?") > giftPage.indexOf("</form>"), "keep buyer details ahead of redemption help");
+for (const file of ["src/app/gift/page.tsx", "src/app/pricing/PricingPageClient.tsx", "src/lib/membership-plan-catalog.ts",
+  "src/lib/pricing-copy.ts", "src/lib/faq-content.ts", "apps/mobile/src/components/FounderBadge.tsx"]) {
+  assert.doesNotMatch(read(file), /(?:limited to|one of|we offer|only) 100\b|\b100 (?:total |lifetime )*(?:spots|memberships|founders)\b|availability is confirmed at checkout/i, file);
+}
 assert.match(giftPage, /!isSignedIn && <label>Your email<input name="purchaserEmail" type="email" required/);
 assert.doesNotMatch(read("src/middleware.ts"), /\/gift\/status/, "Stripe returns must allow guest browsers");
 const redemptionPage = read("src/app/gift/redeem/[token]/page.tsx");
