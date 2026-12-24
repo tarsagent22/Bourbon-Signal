@@ -47,6 +47,7 @@ export default function Navigation() {
   const serial = membershipFounderSerial(memberTier, user?.publicMetadata?.founderNumber);
   const canSeeControlRoomNav = mounted && isSignedIn && controlRoomNavVisibleForUser(user);
   const visibleNavLinks = [...navLinks, { label: "Pricing", href: "/pricing" }];
+  const mobileNavLinks = [...visibleNavLinks, { label: "Gift Bourbon Signal", href: "/gift" }];
 
   return (
     <>
@@ -377,7 +378,7 @@ export default function Navigation() {
       <AnimatePresence>
         {mobileOpen && (
           <motion.div
-            className="fixed inset-0 z-[60] flex flex-col items-center justify-center gap-8"
+            className="fixed inset-0 z-[60] flex flex-col items-center justify-center-safe gap-8 overflow-y-auto [@media(max-height:460px)]:gap-3"
             style={{
               background: "var(--color-glass)",
               backdropFilter: "blur(24px)",
@@ -395,7 +396,7 @@ export default function Navigation() {
             >
               <X size={28} />
             </button>
-            {visibleNavLinks.map((link) => (
+            {mobileNavLinks.map((link) => (
               <a
                 key={link.label}
                 href={link.href}

@@ -13,6 +13,9 @@ assert.doesNotMatch(hero, /signUp\(|Create Account/i);
 assert.match(navigation, /href="\/pricing\?source=site-nav-desktop-try-free"[\s\S]*Try free/);
 assert.match(navigation, /href="\/pricing\?source=site-nav-mobile-try-free"[\s\S]*Try free/);
 assert.doesNotMatch(navigation, /signUp\(|Create Account/i);
+assert.match(navigation, /const mobileNavLinks = \[\.\.\.visibleNavLinks, \{ label: "Gift Bourbon Signal", href: "\/gift" \}\]/);
+assert.match(navigation, /mobileOpen &&[\s\S]*mobileNavLinks\.map\([\s\S]*href=\{link.href\}/);
+assert.match(navigation, /visibleNavLinks\.map\(/, "desktop keeps its existing links");
 
 assert.match(dropFeed, /href="\/pricing\?source=homepage-drop-feed-try-free"[\s\S]*Try free →/);
 assert.doesNotMatch(dropFeed, /signUp\(|Create account/i);
