@@ -31,6 +31,8 @@ import { RewardEmblem, rewardStyles as s } from "../../../src/rewards/RewardUI";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StyleSheet } from "react-native";
 import { colors, typeScale } from "../../../src/theme";
+import { FounderBadge } from "../../../src/components/FounderBadge";
+import { publicFounderSerial } from "../../../../../shared/founder-badge";
 
 export default function AccountScreen() {
   const insets = useSafeAreaInsets();
@@ -90,6 +92,7 @@ export default function AccountScreen() {
     : null;
   const openRewards = (section = "rewards") =>
     router.push({ pathname: "/(app)/account/rewards", params: { section } });
+  const serial = profile?.membership.tier === "bottled-in-bond" ? publicFounderSerial(profile.identity) : null;
   return (
     <ScrollView
       style={memberScreenStyles.screen}
@@ -123,12 +126,12 @@ export default function AccountScreen() {
               </Text>
             </Pressable>
           </View>
-          <View style={s.spread}>
-            {profile.identity?.label ? (
+          {serial ? <FounderBadge serial={serial} /> : <View style={s.spread}>
+            {profile.identity?.kind === "member" && profile.identity.label ? (
               <Text style={s.label}>{profile.identity.label}</Text>
             ) : null}
             <Text style={s.label}>{profile.membership.label}</Text>
-          </View>
+          </View>}
           {achievements?.featuredBadgeIds?.length?<View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>{achievements.badges.filter(badge=>achievements.featuredBadgeIds?.includes(badge.id)).map(badge=><Text key={badge.id} style={s.label}>{badge.label}{badge.tier?` · ${badge.tier[0].toUpperCase()+badge.tier.slice(1)}`:""}</Text>)}</View>:null}
           <View style={s.line} />
           <Pressable

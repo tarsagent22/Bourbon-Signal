@@ -17,12 +17,13 @@ const base: Signal = {
   alertEligibility: { inventory: false, watch: true }, actions: ["helpful", "report"],
 };
 const posts: Signal[] = [base, {
-  ...base, id: "demo-2", source: { ...base.source, actor: { kind: "founder", number: 42, label: "Founder #42", badges: ["Helpful Neighbor · Silver", "Local Scout · Gold"] } },
+  ...base, id: "demo-2", source: { ...base.source, actor: { kind: "founder", number: 25, label: "Founder #25", displayName: "Bluegrass Scout", badges: ["Helpful Neighbor · Silver", "Local Scout · Gold", "First Sighting"] } },
   bottle: { name: "Bottled in Bond Bourbon", rarity: "limited" }, timing: { displayAt: new Date(now.getTime()-3600000).toISOString() },
   evidence: { ...base.evidence, photo: false, photoUrl: undefined, helpfulCount: 4, summary: "Fresh delivery today. Plenty available at the counter." }, availability: { status: "reported", price: 39.99 },
 }, { ...base, id: "demo-3", source: { ...base.source, actor: { ...base.source.actor!, displayName: "A collector with a particularly long chosen display name", badges: [] } }, availability: { ...base.availability!, quantityLabel: "A longer reported quantity description that must stay within the card" }, evidence: { ...base.evidence, summary: "This deliberately long note demonstrates that a member’s caption stays at two lines in the feed even when they write several sentences about everything they found on a trip. Open the post to keep reading." } }];
 const badgeIds = ["most_active_month_2026_10", "top_contributor_month_2026_10", "most_active_year_2026", "top_contributor_year_2026"];
 const summary: AchievementSummary = {
+  founderNumber: 25,
   points: 0, currentWeeklyStreak: 0, longestWeeklyStreak: 0, eligibleSightings: 0, helpfulSightings: 0, photoSightings: 0,
   badges: badgeIds.map(id => ({ id, label: communityLeaderBadge(id)!.label, earnedAt: "2027-01-08T12:00:00Z", pointsAwarded: 0 })),
   badgeProgress: badgeIds.map(id => ({ id, label: communityLeaderBadge(id)!.label, category: "Leaders", unit: "awards", description: communityLeaderBadge(id)!.description, rules: communityLeaderBadge(id)!.rules, current: 1, target: 1, earned: true, pointsAwarded: 0 })),

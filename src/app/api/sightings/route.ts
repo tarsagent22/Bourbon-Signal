@@ -5,6 +5,8 @@ import { sightingFeedSearchMatches } from "@/lib/signals/feed-search";
 import { buildSightingRarityCatalog, sightingCatalogRarityPending } from "@/lib/sighting-bottle-rarity";
 import {featuredBadgeLabels} from "@/lib/featured-badges";
 import { createCommunityLeaderBadgeQuery, readCommunityLeaderAwards, validatePublicLeaderBadges } from "@/lib/community-leader-badges";
+import { communityFounderNumbers, withCurrentFounder } from "@/lib/community-founders";
+import { membershipFounderSerial } from "../../../../shared/founder-badge";
 import { sameMemberRewardProfile } from "@/lib/member-rewards-snapshot";
 import { after, NextRequest, NextResponse } from "next/server";
 import { auth, clerkClient } from "@clerk/nextjs/server";
@@ -318,9 +320,13 @@ export async function GET(req: NextRequest) {
     const repository = createCommunitySightingsRepository();
     const stored = await repository.getSighting(requestedSightingId);
     if (!stored || !communitySightingVisible(stored, hidden.blocked, hidden.reported)) return NextResponse.json({ sightings: [], states: [], previewLimit: entitlements.sightingsPreviewLimit, totalSightings: 0 });
-    const counts = voteCounts(await repository.listVotesForSightings([requestedSightingId]), userId).get(requestedSightingId);
+    const [votes, founders] = await Promise.all([
+      repository.listVotesForSightings([requestedSightingId]),
+      communityFounderNumbers(createCommunityLeaderBadgeQuery(), [stored]),
+    ]);
+    const counts = voteCounts(votes, userId).get(requestedSightingId);
     const sighting = visibleSightingForRequester({
-      ...stored,
+      ...withCurrentFounder(stored, founders),
       ...buildSightingRarityCatalog(await getBourbonBible()).present(stored),
       upCount: counts?.upCount || 0,
       downCount: counts?.downCount || 0,
@@ -392,10 +398,16 @@ export async function GET(req: NextRequest) {
     ]) : Promise.resolve(null),
   ]);
 
-  const allSightings = (await validatePublicLeaderBadges(createCommunityLeaderBadgeQuery(), aggregate.sightings)).filter(sighting=>communitySightingVisible(sighting, hidden.blocked, hidden.reported));
+  const badgeQuery = createCommunityLeaderBadgeQuery();
+  const [validated, founders] = await Promise.all([
+    validatePublicLeaderBadges(badgeQuery, aggregate.sightings),
+    communityFounderNumbers(badgeQuery, aggregate.sightings),
+  ]);
+  const allSightings = validated.filter(sighting=>communitySightingVisible(sighting, hidden.blocked, hidden.reported));
   const previewLimit = entitlements.sightingsPreviewLimit;
   const sightings = (previewLimit === null ? allSightings : allSightings.slice(0, previewLimit))
     .map(rarityCatalog.present)
+    .map(sighting => withCurrentFounder(sighting, founders))
     .map((sighting) => visibleSightingForRequester(sighting, ownerPointsPreview));
   let rewards: MemberRewardsSummary | null = null;
   if (includeRewards) {
@@ -425,7 +437,10 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     sightings,
     states,
-    ...(includeRewards ? { rewards } : {}),
+    ...(includeRewards ? { rewards: {
+      ...rewards,
+      founderNumber: Number(membershipFounderSerial(entitlements.tier, user.publicMetadata?.founderNumber)) || undefined,
+    } } : {}),
     previewLimit,
     totalSightings: aggregate.totalSightings,
   });
@@ -494,7 +509,7 @@ export async function POST(req: NextRequest) {
   if (!acceptance) return NextResponse.json({ error: 'Open Post in the latest app and accept the Terms of Use before posting.', code: 'TERMS_ACCEPTANCE_REQUIRED' }, { status: 409 });
   const ownerPointsPreview = isRewardsAdminEmail(verifiedPrimaryClerkEmail(user));
   const prefs = normalizePrefs(user.publicMetadata?.sightingsPreferences);
-  const publicIdentity = publicSignalIdentityFromMetadata(user.publicMetadata);
+  const publicIdentity = publicSignalIdentityFromMetadata(user.publicMetadata, entitlements.tier);
   if (!publicIdentity) {
     return NextResponse.json({ error: "A numbered member identity is required before posting." }, { status: 409 });
   }

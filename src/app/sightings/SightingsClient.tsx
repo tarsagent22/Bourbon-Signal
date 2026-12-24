@@ -1,5 +1,7 @@
 "use client";
 import CommunitySafetyControls from "@/components/signals/CommunitySafetyControls";
+import { FounderBadge } from "@/components/FounderBadge";
+import { publicFounderSerial } from "../../../shared/founder-badge";
 
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { motion, useReducedMotion } from "framer-motion";
@@ -555,6 +557,7 @@ export default function SightingsClient() {
             {loading ? <div className="sighting-card-list"><div className="sighting-loading-card" /><div className="sighting-loading-card" /></div> : null}
             <div className="sighting-card-list">{filteredSightings.map((sighting) => {
               const priceLabel = formatPrice(sighting.price);
+              const serial = publicFounderSerial(sighting.reporterPublicIdentity);
               const detailPills = [sighting.quantityEstimate, priceLabel].filter(Boolean);
               const proof = sighting.rewardState?.photoProof;
               const proofUrl = proof?.status !== "rejected" ? (proof?.publicUrl || proof?.url || null) : null;
@@ -568,7 +571,7 @@ export default function SightingsClient() {
                   <div className="sighting-detail-row"><span className={`sighting-detail-pill tier tier-${sighting.rarityTier || "limited"}`}>{tierLabel(sighting.rarityTier)}</span>{proofUrl ? <span className="sighting-detail-pill verified"><BadgeCheck size={12} /> Photo included</span> : null}{sighting.reviewState?.needsBottleReview ? <span className="sighting-detail-pill">New bottle</span> : null}{sighting.reviewState?.needsStoreReview ? <span className="sighting-detail-pill">New store</span> : null}{detailPills.map((pill) => <span key={pill} className="sighting-detail-pill">{pill}</span>)}</div>
                   {proofUrl ? <img className="sighting-proof-photo" src={proofUrl} alt={`Photo for ${sighting.bottleName} sighting`} loading="lazy" /> : null}
                   {sighting.notes ? <div className="sighting-note">“{sighting.notes}”</div> : null}
-                  <div className="sighting-bottom"><span className="sighting-tier-line"><span>Member sighting</span></span><div className="sighting-votes"><button type="button" aria-label="Thumbs up this sighting" className={`vote-button ${sighting.myVote === "up" ? "active" : ""}`} onClick={() => voteSighting(sighting.id, "up").catch(() => undefined)}><ThumbsUp size={14} /> {sighting.upCount || 0}</button><button type="button" aria-label="Thumbs down this sighting" className={`vote-button ${sighting.myVote === "down" ? "active" : ""}`} onClick={() => voteSighting(sighting.id, "down").catch(() => undefined)}><ThumbsDown size={14} /> {sighting.downCount || 0}</button></div></div>
+                  <div className="sighting-bottom"><span className="sighting-tier-line">{serial ? <FounderBadge serial={serial} compact /> : <span>Member sighting</span>}</span><div className="sighting-votes"><button type="button" aria-label="Thumbs up this sighting" className={`vote-button ${sighting.myVote === "up" ? "active" : ""}`} onClick={() => voteSighting(sighting.id, "up").catch(() => undefined)}><ThumbsUp size={14} /> {sighting.upCount || 0}</button><button type="button" aria-label="Thumbs down this sighting" className={`vote-button ${sighting.myVote === "down" ? "active" : ""}`} onClick={() => voteSighting(sighting.id, "down").catch(() => undefined)}><ThumbsDown size={14} /> {sighting.downCount || 0}</button></div></div>
                 </article>
               );
             })}</div>

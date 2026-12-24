@@ -18,6 +18,8 @@ import {
   rewardStyles as s,
 } from "./RewardUI";
 import { colors } from "../theme";
+import { FounderBadge } from "../components/FounderBadge";
+import { founderSerial } from "../../../../shared/founder-badge";
 import { communityLeaderBadge } from "../../../../shared/community-leader-badges";
 type Progress = AchievementSummary["badgeProgress"][number];
 type Award = AchievementSummary["badges"][number];
@@ -43,6 +45,7 @@ export function BadgeCollection({
   const [selected, setSelected] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const featured = summary.featuredBadgeIds || [];
+  const serial = founderSerial(summary.founderNumber);
   const definition = (id: string) => {
     const leader = communityLeaderBadge(id);
     return leader ? { ...leader, name: leader.label, category: "Leaders" } : badgeCatalog.find((item) => item.id === badgeFamily(id));
@@ -167,6 +170,7 @@ export function BadgeCollection({
   }
   return (
     <>
+      {serial ? <FounderBadge serial={serial} collection /> : null}
       <RewardCard>
         <View style={[s.spread, { alignItems: "flex-start" }]}>
           {[

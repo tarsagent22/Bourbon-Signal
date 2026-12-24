@@ -22,6 +22,9 @@ import { idempotentSightingFingerprint, idempotentSightingId, sameIdempotentSigh
 const identity = publicSignalIdentityFromMetadata({ memberNumber: 184 });
 assert.deepEqual(identity, { kind: "member", number: 184, label: "Member #184" });
 assert.deepEqual(publicSignalIdentityFromMetadata({ founderNumber: 19, memberNumber: 19 }), { kind: "founder", number: 19, label: "Founder #19" });
+assert.deepEqual(publicSignalIdentityFromMetadata({ founderNumber: 25, memberNumber: 184 }, "bottled-in-bond"), { kind: "founder", number: 25, label: "Founder #25" });
+assert.deepEqual(publicSignalIdentityFromMetadata({ founderNumber: 25, memberNumber: 184 }, "free"), { kind: "member", number: 184, label: "Member #184" });
+assert.equal(publicSignalIdentityFromMetadata({ memberNumber: 25 }, "bottled-in-bond")?.kind, "member");
 assert.equal(publicSignalIdentityFromMetadata({ memberNumber: "not-a-number", email: "private@example.com" }), undefined);
 assert.deepEqual(normalizeCommunityDisplayName("  Oak   Street Scout  "), { ok: true, value: "Oak Street Scout" });
 for (const reserved of ["", "Bourbon Signal Staff", "Admin", "Founder #12", "Member #9", "support@bourbonsignal.com"]) {
