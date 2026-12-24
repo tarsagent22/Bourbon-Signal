@@ -4,6 +4,22 @@ const { readFileSync } = require("node:fs");
 const { PGlite } = require("@electric-sql/pglite");
 const { moduleFrom } = require("./astra-security-test-helpers.cjs");
 
+test("Founder gift email keeps the number and redemption link in HTML and plain text", async () => {
+  const { render, toPlainText } = require("@react-email/render");
+  const { GiftDeliveryEmail } = require("tsx/cjs/api").require("../src/components/emails/GiftDeliveryEmail.tsx", __filename);
+  const redemptionUrl = "https://example.org/redeem/fixture";
+  const html = await render(GiftDeliveryEmail({
+    recipientName: "Recipient", purchaserName: "Sender", planLabel: "Founder lifetime gift",
+    message: null, redemptionUrl, annual: false, founderNumber: 25,
+  }));
+  for (const output of [html, toPlainText(html)]) {
+    assert.match(output, /lifetime access/);
+    assert.match(output, /Founder\s+#25/);
+    assert.ok(output.includes(redemptionUrl));
+    assert.doesNotMatch(output, /glass/i);
+  }
+});
+
 test("website gift checkout, payment, delivery, redemption and refund use the same Founder spot", async t => {
   const db = new PGlite();
   t.after(() => db.close());
