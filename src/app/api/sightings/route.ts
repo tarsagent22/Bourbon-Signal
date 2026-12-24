@@ -409,7 +409,7 @@ export async function GET(req: NextRequest) {
     .map(rarityCatalog.present)
     .map(sighting => withCurrentFounder(sighting, founders))
     .map((sighting) => visibleSightingForRequester(sighting, ownerPointsPreview));
-  let rewards: MemberRewardsSummary | null = null;
+  let rewards: (MemberRewardsSummary & { founderNumber?: number }) | null = null;
   if (includeRewards) {
     const publicMetadata = (user.publicMetadata && typeof user.publicMetadata === "object" ? user.publicMetadata : {}) as Record<string, unknown>;
     const privateMetadata = (user.privateMetadata && typeof user.privateMetadata === "object" ? user.privateMetadata : {}) as Record<string, unknown>;
@@ -431,16 +431,17 @@ export async function GET(req: NextRequest) {
       }
       nextRewards = reconcileMemberRewards(rewardSightings, await pointsRepository.readRewardProfile(userId, existingRewards), undefined, metrics);
     }
-    rewards = summarizeMemberRewards(rewardSightings, nextRewards, {...metrics,featuredBadgeIds});
+    const serial = membershipFounderSerial(entitlements.tier, user.publicMetadata?.founderNumber);
+    rewards = {
+      ...summarizeMemberRewards(rewardSightings, nextRewards, { ...metrics, featuredBadgeIds }),
+      ...(serial ? { founderNumber: Number(serial) } : {}),
+    };
   }
   const states = Array.from(new Set(sightings.map((sighting) => sighting.storeState).filter(Boolean))).sort();
   return NextResponse.json({
     sightings,
     states,
-    ...(includeRewards ? { rewards: {
-      ...rewards,
-      founderNumber: Number(membershipFounderSerial(entitlements.tier, user.publicMetadata?.founderNumber)) || undefined,
-    } } : {}),
+    ...(includeRewards ? { rewards } : {}),
     previewLimit,
     totalSightings: aggregate.totalSightings,
   });
