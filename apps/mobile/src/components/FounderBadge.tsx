@@ -46,7 +46,7 @@ export function FounderBadge({ serial, collection = false }: { serial: string; c
           <Medal serial={serial} size={216} />
           <Text accessibilityRole="header" style={s.title}>Founder #{serial}</Text>
           <Text style={[s.detail, { textAlign: "center" }]}>
-            You’re one of 100 Bourbon Signal Founders. Your gold badge appears on your Community posts and leaves all three featured badge slots free.
+            Your gold badge appears on your Community posts. You can still feature three other badges.
           </Text>
           <Pressable accessibilityRole="button" onPress={() => setOpen(false)} style={s.close}><Text style={s.closeText}>Done</Text></Pressable>
         </ScrollView>

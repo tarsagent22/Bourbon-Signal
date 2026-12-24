@@ -27,9 +27,8 @@ export const BARREL_FEATURES = [
 export const FOUNDER_FEATURES = [
   "Lifetime Barrel Proof access",
   "All current and future paid member features",
-  "100 total lifetime spots",
-  "Founder badge",
+  "Numbered gold Founder badge",
   "Private feedback loop",
 ];
 
-export const FOUNDER_ACCESS_LINE = "Lifetime access for one of 100 Bottled-in-Bond founders";
+export const FOUNDER_ACCESS_LINE = "Lifetime Barrel Proof access with a numbered gold Founder badge";
