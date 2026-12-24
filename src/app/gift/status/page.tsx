@@ -39,7 +39,7 @@ function GiftStatusContent() {
           timer = setTimeout(refresh, 2500);
         }
       } catch {
-        if (!stopped) setError("We couldn’t find your order. Check that you’re signed in with the account you used at checkout.");
+        if (!stopped) setError("Open this link in the browser you used at checkout. If you bought the gift while signed in, use that account.");
       }
     }
     setStatus(null);

@@ -13,7 +13,6 @@ const isProtectedRoute = createRouteMatcher([
 
   "/finder(.*)",
   "/founder-shipping(.*)",
-  "/gift/status(.*)",
   "/referrals(.*)",
   "/settings(.*)",
   "/welcome(.*)",
