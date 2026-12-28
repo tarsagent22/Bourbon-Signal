@@ -523,6 +523,13 @@ export async function collectMississippiRetailers(config, options = {}) {
       platform: source.platform,
       permitNumber: source.permitNumber,
     },
+    // One seller session, listing and a bounded set of detail calls. Use
+    // the existing two-attempt time budget once instead of repeating the
+    // same first pages when the default 18-second attempt times out.
+    ...(source.platform === 'moonshine' ? {
+      maxAttempts: 1,
+      timeoutMs: Math.min(36_000, options.sourceRunnerOptions?.timeoutMs ?? 36_000),
+    } : {}),
     collapse: { minBaseline: 4, minRatio: 0.25 },
     execute: (_context, { signal }) => collectSource(source, {
       fetchText,

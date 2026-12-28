@@ -1,3 +1,4 @@
+import { ncRejectedMatchStatus, unsafeNcStoreIdentity } from './collectors/safe-bottle-match.mjs';
 import {isNjMiRetailerEvent,isNjMiResearchInventory,isNjMiProductionOnSiteSignal} from './nj-mi-research-policy.mjs';
 import { isPhoenixCityHiveExpansionProof, phoenixExpansionLibraryTier } from './collectors/phoenix-cityhive-expansion.mjs';
 import { isTasteSignal, isTasteInventory } from './collectors/south-carolina-taste.mjs';
@@ -299,6 +300,7 @@ export function bibleLookup(records = []) {
 }
 
 function findBibleRecord(signal, bible) {
+  if (ncRejectedMatchStatus(signal) || unsafeNcStoreIdentity(signal)) return null;
   const type = String(signal.eventType || signal.type || '');
   const isIowaUnmatchedDeliveryLead = signal.state === 'IA'
     && /^(store_delivery_snapshot|store_allocation_snapshot)$/i.test(type)
@@ -1444,6 +1446,7 @@ function aggregateLeadIdentity(signal) {
 }
 
 export function isSafePublicSignal(signal, shopifyPolicy) {
+  if (unsafeNcStoreIdentity(signal)) return false;
   if (isDelawareEcwidSignal(signal)) return isDelawareEcwidProductionOnSiteSignal(signal);
   if (signal.state === 'ND') return isNorthDakotaProductionOnSiteInventory(signal);
   if (signal.state === 'SD' && String(signal.eventType || signal.type) === 'retailer_store_inventory_result') return isSouthDakotaProductionOnSiteSignal(signal);
@@ -2123,6 +2126,7 @@ function ohioFeedStaleCaveat(signal) {
 }
 
 export function dropHasPositiveAlertInventory(drop, shopifyPolicy) {
+  if (unsafeNcStoreIdentity(drop)) return false;
   if (drop?.state === 'ND') return false;
   if (drop?.state === 'SD') return false;
   if(isNjMiRetailerEvent(drop))return isNjMiResearchInventory(drop)&&drop.raw?.shadowOnly!==true&&drop.sourceProductBinding?.shadowOnly!==true;
@@ -2722,7 +2726,7 @@ async function exportSiteContractAttempt(rejectedQualityStates) {
     currentDrops: historicalBoardDrops,
     enforceByteBudget: false,
   })
-    .filter((drop) => isActiveCustomerStateRow(drop, activeStateIds));
+    .filter((drop) => isActiveCustomerStateRow(drop, activeStateIds) && !unsafeNcStoreIdentity(drop));
   const publishableDrops = filterPublishableTennesseeInventory(timelineDrops, { now: new Date(customerEvidenceAsOf).toISOString() });
   const drops = enforceCustomerDropByteBudget(publishableDrops, {
     fallbackStateIds: summary.fallbackStateIds || [],

@@ -1,3 +1,4 @@
+import { unsafeNcStoreIdentity } from '../../engine/src/collectors/safe-bottle-match.mjs';
 import { isGroceryExpansionInventory, isGroceryExpansionOnSiteSignal } from '../../engine/src/grocery-xapi-policy.mjs';
 import { isIndianaRetailerInventory } from '../../engine/src/indiana-retailer-policy.mjs';
 import { isOregonDailyProductionEvidence } from '../../engine/src/oregon-daily-production-policy.mjs';
@@ -392,6 +393,7 @@ export function isPublicDropFeedEligible(
 ) {
   const drop = normalizePublicDropEvidenceInput(input);
   const state = stateCode(drop);
+  if (unsafeNcStoreIdentity(drop)) return false;
   const healthState = publicEvidenceHealthStateCode(drop.engineStateCode ?? state);
   if (!state || options.degradedStateCodes?.has(healthState)
     && !independentlyAcceptedSource(drop) && !reviewedInventoryWithOverdueSibling(drop, options)) return false;

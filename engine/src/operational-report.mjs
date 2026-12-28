@@ -1,3 +1,4 @@
+import { ncRejectedMatchStatus } from './collectors/safe-bottle-match.mjs';
 import {isNjMiProductionOnSiteSignal} from './nj-mi-research-policy.mjs';
 import {isDelawareEcwidProductionOnSiteSignal} from './delaware-ecwid-production-policy.mjs';
 import {isSouthDakotaProductionOnSiteSignal} from './south-dakota-pickup-policy.mjs';
@@ -89,24 +90,27 @@ export function canonicalizeSignal(signal, bible) {
   // collector row before projecting only the proof marker needed downstream.
   const isSouthDakotaProductionPickup = isSouthDakotaProductionOnSiteSignal(signal);
   const name = signal.canonicalName || signal.rawName || signal.matchedBottles?.[0]?.name || null;
-  const unsafeSourceMatch = ['ID', 'IA', 'MD-MONTGOMERY', 'OH', 'UT'].includes(signal.state) && String(signal.raw?.sourceMatchStatus || signal.sourceMatchStatus || '').startsWith('source_name_kept:');
+  const ncSourceOnly = ncRejectedMatchStatus(signal);
+  const unsafeSourceMatch = ncSourceOnly || (['ID', 'IA', 'MD-MONTGOMERY', 'OH', 'UT'].includes(signal.state)
+    && String(signal.raw?.sourceMatchStatus || signal.sourceMatchStatus || '').startsWith('source_name_kept:'));
   const match = name && !unsafeSourceMatch ? bible.match(name) : null;
   const record = match?.record || null;
   const canonicalName = record?.canonical || (unsafeSourceMatch ? null : name);
-  const bottleId = record?.id || signal.canonicalBottleId || null;
+  const bottleId = ncSourceOnly ? null : record?.id || signal.canonicalBottleId || null;
   const locationName = signal.storeName || signal.locationName || signal.location || signal.city || signal.county || null;
   const locationPrecision = signal.locationPrecision || 'statewide_catalog';
   const storeId = signal.storeId || signal.raw?.storeId || signal.raw?.store?.locationId || null;
-  const key = [signal.state, bottleId || canonicalName || 'unknown', signal.eventType, signal.sourceLabel, locationPrecision, storeId || locationName || 'statewide'].join('|').toLowerCase();
+  const key = [signal.state, bottleId || canonicalName || (ncSourceOnly && signal.rawName) || 'unknown', signal.eventType, signal.sourceLabel, locationPrecision, storeId || locationName || 'statewide'].join('|').toLowerCase();
   const policy = confidenceForSignal(signal);
   const sourceAlertPolicy = { ...enforceArchivedSourceAlertPolicy(signal) };
-  if (record?.libraryAlertEligible === false) {
+  if (ncSourceOnly || record?.libraryAlertEligible === false) {
     sourceAlertPolicy.canAlertAsInventory = false;
     sourceAlertPolicy.canAlertAsWatch = false;
   }
   return {
     key: stableId([key]),
     sourceSignalId: signal.id,
+    ...(ncSourceOnly ? { sourceMatchStatus: ncSourceOnly } : {}),
     state: signal.state,
     stateCode: signal.stateCode || signal.state,
     bottleId,

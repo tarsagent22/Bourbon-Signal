@@ -57,3 +57,23 @@ function bottleMatch(raw, bible) {
   const match = bible.match(raw);
   return { match, record: match?.record };
 }
+
+// A collector that deliberately retained a source name has rejected catalog
+// identity. The display name is not new evidence for another fuzzy match.
+export function ncRejectedMatchStatus(row) {
+  if (row?.state !== 'NC') return null;
+  return [row.sourceMatchStatus, row.raw?.sourceMatchStatus]
+    .find(status => typeof status === 'string' && status.startsWith('source_name_kept:')) || null;
+}
+
+// Older snapshots lost the rejection marker. Recheck the original store title
+// before carrying those matches into history, inventory or alert candidates.
+export function unsafeNcStoreIdentity(row) {
+  if ((row?.state || row?.state_code) !== 'NC') return false;
+  const source = row.sourceLabel || row.source || row.source_label || '';
+  if (!/^(Wake County ABC store inventory search|Greensboro ABC SuiteCommerce pickup inventory|High Point ABC Shopify product availability)$/i.test(source)) return false;
+  if (ncRejectedMatchStatus(row)) return true;
+  const raw = row.rawName || row.raw_name;
+  const canonical = row.canonicalName || row.bottleName || row.brand_name;
+  return Boolean(raw && canonical && cityHiveUnsafeBottleMatchReason(raw, { canonical }));
+}
