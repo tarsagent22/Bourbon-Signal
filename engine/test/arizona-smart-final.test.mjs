@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { BourbonBible } from '../src/core/bible.mjs';
 import { parseArizonaSmartFinalInventory, collectArizonaSmartFinal, smartFinalEmbeddedState } from '../src/collectors/arizona-smart-final.mjs';
 import { isArizonaRetailerInventory } from '../src/arizona-retailer-policy.mjs';
@@ -59,7 +61,15 @@ test('collector discovers current exact premises, excludes planning-only stores 
   assert.equal(result.metadata.discoveredStores.length, 7);
 });
 
-test('persistent denial control escapes the adapter and stops the entire retailer source pass', async () => {
+test('persistent denial control escapes the adapter and stops the entire retailer source pass', async t => {
+  // A restored deployment cooldown is not part of this clean-start fixture.
+  const cwd = process.cwd();
+  const sandbox = await mkdtemp(join(tmpdir(), 'smart-final-denial-'));
+  t.after(async () => {
+    process.chdir(cwd);
+    await rm(sandbox, { recursive: true, force: true });
+  });
+  process.chdir(sandbox);
   const urls = [];
   const result = await runArizonaSourcesWithDenialBackoff([ARIZONA_SMART_FINAL_SOURCE],
     (_source, { fetchText }) => collectArizonaSmartFinal({ id: 'AZ' }, bible, positive.observedAt, { fetchText, sleep: async () => {} }),

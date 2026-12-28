@@ -1,3 +1,4 @@
+import { groceryTransportGuard } from './grocery-transport.mjs';
 import {arizonaXapiIncidents} from './arizona-xapi-incidents.mjs';
 import { PHOENIX_CITYHIVE_EXPANSION_SOURCES, phoenixExpansionPremise, phoenixExpansionOption, phoenixExpansionBottleMatch } from './phoenix-cityhive-expansion.mjs';
 import {collectIllinoisGrocerySource,ILLINOIS_GROCERY_RUNTIME_ID,ILLINOIS_GROCERY_SOURCE_TIMEOUT_MS} from './illinois-grocery-runtime-source.mjs';
@@ -4718,13 +4719,15 @@ export async function collectArizonaAlbertsons(config, bible, observedAt, option
   const conflicts = new Set();
   const incidents=await arizonaXapiIncidents({file:options.xapiIncidentsFile,persist:Boolean(options.xapiIncidentsFile)||!options.fetchText,nowMs:options.nowMs??Date.now()});
   const blockedHosts=incidents.blocked;
+  const transport = groceryTransportGuard(config.id, roadblocks);
   const fetchText = options.fetchText || textFetch;
   const pause = options.sleep || sleep;
   const metadata = { discoveredStores: [], selectedStores: [], baselineStores: [], addedStores: [], bourbonSearchCount: 0, whiskeySearchCount: 0, prioritySearchCount: 0, rareSearchCount: 0, totalSearchCount: 0, maxSearchCount: ARIZONA_XAPI_SEARCH_LIMIT, requests: [] };
   async function request(url, headers, kind, storeId = null, term = null) {
     const host = new URL(url).host;
-    if (blockedHosts.has(host)) return null;
+    if (blockedHosts.has(host) || transport.stopped(host)) return null;
     const res = await fetchText(url, { headers, timeoutMs: kind === 'resolver' ? 20_000 : 25_000, signal: options.signal });
+    transport.observe(host, res);
     metadata.requests.push({ requestedAt:new Date().toISOString(), kind, url, storeId, term, status: res.status || 0, ok: res.ok || res.status === 206 });
     if ([401,403,429,435].includes(res.status)) incidents.record(host,res.status);
     return res;
@@ -4765,7 +4768,7 @@ export async function collectArizonaAlbertsons(config, bible, observedAt, option
     const host = `https://www.${banner}.com`;
     for (const term of terms) {
       options.signal?.throwIfAborted();
-      if (metadata.totalSearchCount >= ARIZONA_XAPI_SEARCH_LIMIT || blockedHosts.has(new URL(host).host)) break;
+      if (metadata.totalSearchCount >= ARIZONA_XAPI_SEARCH_LIMIT || blockedHosts.has(new URL(host).host) || transport.stopped(new URL(host).host)) break;
       const params = new URLSearchParams({ 'request-id': String(Date.now()), url: host, pageurl: host, pagename: 'search', rows: String(ARIZONA_XAPI_SEARCH_ROWS), start: '0', 'search-type': 'keyword', storeid: String(store.locationId), featured: 'true', 'search-uid': '', q: term, channel: 'instore', banner });
       const url = `${host}/abs/pub/xapi/search/substitute?${params}`;
       const res = await request(url, { accept: 'application/json', 'ocp-apim-subscription-key': AZ_ALBERTSONS_SEARCH_KEY }, 'inventory', String(store.locationId), term);
@@ -9537,11 +9540,13 @@ async function collectNevada(config, bible) {
   const attemptsPath = path.resolve('out/browser/NV-xapi-attempts.json');
   let attempts = {}; try { attempts = JSON.parse(await readFile(attemptsPath, 'utf8')); } catch {}
   for (const [host, attempt] of Object.entries(attempts)) if (Date.parse(attempt.nextAllowedAt) > Date.now()) blockedHosts.add(host);
+  const transport = groceryTransportGuard(config.id, roadblocks);
   const requestXapi = async (url, kind) => {
     const host = new URL(url).hostname;
-    if (blockedHosts.has(host)) return null;
+    if (blockedHosts.has(host) || transport.stopped(host)) return null;
     const result = await textFetch(url, {headers: {accept:'application/json', 'ocp-apim-subscription-key':kind === 'resolver' ? AZ_ALBERTSONS_STORE_KEY : AZ_ALBERTSONS_SEARCH_KEY}, timeoutMs:20_000});
-    if ([401,403,429].includes(result.status)) {
+    transport.observe(host, result);
+    if ([401,403,429,435].includes(result.status)) {
       blockedHosts.add(host); attempts[host] = {status:result.status,lastAttemptAt:new Date().toISOString(),nextAllowedAt:new Date(Date.now()+86_400_000).toISOString()};
       await mkdir(path.dirname(attemptsPath),{recursive:true}); await writeFile(attemptsPath,JSON.stringify(attempts,null,2));
     }
@@ -9656,6 +9661,9 @@ async function collectPrecisionProbesUntraced(config, bible, existingSignals = [
   if(CENTRAL_CITYHIVE_STATE_IDS.has(config.id))return collectPromotedCentralCityHiveState(config,bible,options);
   if (config.id === 'MS') return collectMississippiRetailers(config, {
     ...options,
+    // Seller listings and details share a session. Finish one bounded pass
+    // instead of restarting at the first page halfway through the budget.
+    sourceRunnerOptions: { ...options.sourceRunnerOptions, singlePassPlatforms: ['moonshine'] },
     matchBottle: (rawName) => {
       const { match, record } = cityHiveSafeBottleMatch(rawName, bible);
       return record ? { ...record, confidence: match?.confidence || 0.8 } : null;

@@ -11,7 +11,10 @@ export const NC_REVIEWED_BOARD_WEBSITES = {
 
 // Concord's redesigned site moved lottery notices to /announcements. Drop the
 // old route from learned history as well as from new discovery.
-const NC_RETIRED_BOARD_ROUTES = new Set(['https://concordabcboard.com/preparing-for-bourbon-lottery']);
+const NC_RETIRED_BOARD_ROUTES = new Set([
+  'https://concordabcboard.com/preparing-for-bourbon-lottery',
+  'https://wakeabc.com/holiday-lottery',
+]);
 
 export function ncBoardKey(value) {
   return String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();

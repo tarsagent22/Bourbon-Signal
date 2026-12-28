@@ -60,7 +60,7 @@ export function applyNcBoardShipmentPolicy(signal) {
 }
 
 export const NC_STATIC_BOARD_TARGETS = [
-  { boardName: 'Wake County ABC Board', urls: ['https://wakeabc.com/search-our-inventory/', 'https://wakeabc.com/search-results/'], capability: 'store_inventory_search' },
+  { boardName: 'Wake County ABC Board', urls: ['https://wakeabc.com/search-our-inventory/', 'https://wakeabc.com/search-results/', 'https://wakeabc.com/lottery/'], capability: 'store_inventory_search' },
   { boardName: 'Durham County ABC Board', urls: ['https://www.durhamabc.com/drops', 'https://www.durhamabc.com/news', 'https://www.durhamabc.com/lottery', 'https://www.durhamabc.com/search', 'https://www.durhamabc.com/specials'], capability: 'board_drop_posts' },
   { boardName: 'Mecklenburg County ABC Board', urls: ['https://www.meckabc.com/store_operations/specialty_products_lottery.php', 'https://www.meckabc.com/products/index.php'], capability: 'lottery_and_product_search' },
   { boardName: 'High Point ABC Board', urls: ['https://www.highpointabc.com/products', 'https://www.highpointabc.com/pages/view-inventory'], capability: 'inventory_or_product_search_page' },

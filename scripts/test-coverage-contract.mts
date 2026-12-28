@@ -10,6 +10,7 @@ import {
   type CoverageStoreInput,
 } from "../src/lib/coverage-model.ts";
 import { mergeCoverageStores } from "../src/lib/coverage-known-stores.ts";
+import { unsafeNcStoreIdentity } from "../engine/src/collectors/safe-bottle-match.mjs";
 import { buildMississippiKnownStoresPayload, verifyReviewedMississippiUniverse } from "./generate-mississippi-known-stores.mjs";
 import { buildNcBoardCoverageSummary } from "../engine/src/nc-coverage-summary.mjs";
 
@@ -235,7 +236,16 @@ assert.ok(northCarolina.layers.live < northCarolina.layers.known, "NC store-loca
 assert.equal(northCarolina.scope.knownBoards, 174, "NC coverage must expose every current official ABC board separately from stores");
 assert.equal(northCarolina.scope.shipmentBoards, 160, "NC coverage must count fresh canonical boards represented by current shipment output");
 assert.equal(northCarolina.scope.searchableStores, 465, "NC coverage must expose the official searchable store directory without inflating it with signal records");
-assert.equal(northCarolina.scope.inventoryMonitoredStores, 47, "NC coverage must count exact-store inventory sources independently from the official directory");
+// Four stores in the July fixture have only rejected rye or unconfirmed
+// small-batch matches. Keep the original store population independently pinned.
+const ncStock = (dropsPayload.drops || []).filter(row => row.state === "NC" && row.canAlertAsInventory);
+const ncReported = new Set(ncStock.map(row => row.storeId));
+const ncConfirmed = new Set(ncStock.filter(row => !unsafeNcStoreIdentity(row)).map(row => row.storeId));
+assert.equal(ncReported.size, 47);
+assert.deepEqual([...ncReported].filter(id => !ncConfirmed.has(id)).sort(), [
+  "2222e64d85fb6b32", "981a88f8bb7b043c", "98a2c68d5432041b", "ec307137047e154c",
+]);
+assert.equal(northCarolina.scope.inventoryMonitoredStores, ncConfirmed.size, "NC coverage must count only stores with supported bottle identities");
 assert.equal(northCarolina.scope.singleStoreShipmentBoards, 0, "configured one-store board counts cannot stand in for fresh store-equivalent shipment rows");
 assert.equal(northCarolina.layers.live, northCarolina.scope.inventoryMonitoredStores, "single-store shipment leads must not inflate direct inventory monitoring");
 assert.equal(northCarolina.layers.alertGrade, baselineNcContract.states.find((state) => state.code === "NC")?.layers.alertGrade, "single-store shipment leads must never increase alert-grade shelf inventory");

@@ -1,3 +1,4 @@
+import { groceryTransportGuard } from './grocery-transport.mjs';
 import {createHash} from 'node:crypto';
 import {pacedRequestGate,forEachStoreBounded} from './paced-store-workers.mjs';
 import { arizonaXapiLibraryQueryAssignments } from './arizona-xapi.mjs';
@@ -112,6 +113,7 @@ export async function collectGroceryExpansion(config,bible,{fetchText,observedAt
   const storeLimit = shadow?.sources.length ?? GROCERY_EXPANSION_STORE_LIMITS[config.id];
   if(!sources.length || !requestLimit || sources.length>storeLimit)throw new Error('Grocery expansion exceeds reviewed state/store budget');
   const requests=[],signals=[],roadblocks=[],sourceAttempts={...attempts},blockedHosts=new Set();
+  const transport = groceryTransportGuard(config.id, roadblocks);
   const retryLimit=config.id==='CA'?CALIFORNIA_GROCERY_TRANSIENT_RETRY_LIMIT:config.id==='IL'?ILLINOIS_GROCERY_TRANSIENT_RETRY_LIMIT:0;
   let transientRetries=0;
   const deep=config.id==='IL';
@@ -122,8 +124,9 @@ export async function collectGroceryExpansion(config,bible,{fetchText,observedAt
   for(const[key,value]of Object.entries(attempts))if(key.startsWith('host:')&&Date.parse(value.nextAllowedAt)>nowMs)blockedHosts.add(key.slice(5));
   const attemptRequest=async(url,kind,source=null,term=null)=>{
     signal?.throwIfAborted();const host=new URL(url).hostname;
+    if(blockedHosts.has(host) || transport.stopped(host))return null;
     if(gate)await gate();
-    if(blockedHosts.has(host))return null;
+    if(blockedHosts.has(host) || transport.stopped(host))return null;
     if(requests.length>=requestLimit)throw new Error('Grocery expansion request ceiling reached');
     if(!gate&&requests.length)await sleep(400);
     // Reserve before awaiting I/O so concurrent workers share the same ceiling.
@@ -131,6 +134,7 @@ export async function collectGroceryExpansion(config,bible,{fetchText,observedAt
     requests.push(receipt);
     const response=await fetchText(url,{signal,timeoutMs:15000,maxBytes:4*1024*1024,maxRedirects:0,
       headers:{accept:'application/json','ocp-apim-subscription-key':kind==='resolver'?publicStoreKey:publicSearchKey}});
+    transport.observe(host, response);
     Object.assign(receipt,{status:response.status||0,ok:response.ok===true,observedAt:new Date().toISOString()});
     if([401,403,429,435].includes(Number(response.status))){
       const deniedAt=new Date().toISOString();
@@ -166,7 +170,7 @@ export async function collectGroceryExpansion(config,bible,{fetchText,observedAt
     // One total retry for transport OR CA semantic shape failure. Both share
     // the existing eight-retry allowance, request ceiling and pacing gate.
     // Unknown second shapes, denied hosts and aborted runs remain failures.
-    if(!first || [401,403,429,435].includes(Number(first.status))
+    if(!first || transport.stopped(new URL(url).hostname) || [401,403,429,435].includes(Number(first.status))
       ||!semanticFailure&&(first.ok||![0,408,500,502,503,504].includes(Number(first.status)))
       || transientRetries>=retryLimit || Number(first.retryAfterSeconds)>2)return first;
     signal?.throwIfAborted();
