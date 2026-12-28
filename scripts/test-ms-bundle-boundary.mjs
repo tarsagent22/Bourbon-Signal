@@ -543,6 +543,12 @@ test('coverage test allowance preserves MS assertions and every other test byte'
   const current = await readFile(new URL('../' + name, import.meta.url), 'utf8');
   const originalHash = evidence.implementationFilesSha256[name];
   assert.equal(digest(normalizeHistoricalImplementationBytes(name, Buffer.from(current))), originalHash);
+  for (const hook of ['import { unsafeNcStoreIdentity } from "../engine/src/collectors/safe-bottle-match.mjs";', 'assert.equal(ncReported.size, 47);', '981a88f8bb7b043c', 'ncConfirmed.size,']) {
+    assert.ok(current.includes(hook));
+    for (const replacement of ['', 'changed']) {
+      assert.throws(() => normalizeHistoricalImplementationBytes(name, Buffer.from(current.replace(hook, replacement))), /NC inventory fixture.*exact historical verification hook/);
+    }
+  }
   const ncCount = 'assert.equal(northCarolina.scope.knownBoards, 174, "NC coverage must expose every current official ABC board separately from stores");';
   for (const changed of [current.replace(ncCount, ncCount.replace('174', '175')), current.replace(ncCount, ''), current + '\n' + ncCount]) {
     assert.throws(() => normalizeHistoricalImplementationBytes(name, Buffer.from(changed)), /NC official board count .*exact historical verification hook/);

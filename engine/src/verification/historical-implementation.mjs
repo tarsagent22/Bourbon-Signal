@@ -232,8 +232,8 @@ export function normalizeHistoricalImplementationBytes(name, bytes) {
     return Buffer.from(text);
   }
   if (name === 'scripts/test-coverage-contract.mts') {
-    // Only the expanded-area expectations and the exact current NC directory
-    // count differ from this pinned test. Inventory and MS assertions stay pinned.
+    // Reverse only the enumerated area and NC fixture updates. Every MS
+    // assertion and every unaffected byte stays pinned to the original hash.
     let text = replaceUnique(bytes.toString('utf8'),
       '  ["NY", ["Buffalo", "Hudson Valley", "Lake George", "Nassau County", "New York City", "Rochester Metro", "Suffolk County"]],\n',
       '  ["NY", ["Buffalo", "Nassau County", "New York City"]],\n', `${name}: NY areas`);
@@ -243,6 +243,21 @@ export function normalizeHistoricalImplementationBytes(name, bytes) {
     text = replaceUnique(text,
       'assert.equal(northCarolina.scope.knownBoards, 174, "NC coverage must expose every current official ABC board separately from stores");',
       'assert.equal(northCarolina.scope.knownBoards, 173, "NC coverage must expose every current official ABC board separately from stores");', `${name}: NC official board count`);
+    text = replaceUnique(text,
+      "import { unsafeNcStoreIdentity } from \"../engine/src/collectors/safe-bottle-match.mjs\";\n",
+      "", name + ': NC inventory fixture');
+    text = replaceUnique(text,
+      "// Four stores in the July fixture have only rejected rye or unconfirmed\n" +
+      "// small-batch matches. Keep the original store population independently pinned.\n" +
+      "const ncStock = (dropsPayload.drops || []).filter(row => row.state === \"NC\" && row.canAlertAsInventory);\n" +
+      "const ncReported = new Set(ncStock.map(row => row.storeId));\n" +
+      "const ncConfirmed = new Set(ncStock.filter(row => !unsafeNcStoreIdentity(row)).map(row => row.storeId));\n" +
+      "assert.equal(ncReported.size, 47);\n" +
+      "assert.deepEqual([...ncReported].filter(id => !ncConfirmed.has(id)).sort(), [\n" +
+      "  \"2222e64d85fb6b32\", \"981a88f8bb7b043c\", \"98a2c68d5432041b\", \"ec307137047e154c\",\n" +
+      "]);\n" +
+      "assert.equal(northCarolina.scope.inventoryMonitoredStores, ncConfirmed.size, \"NC coverage must count only stores with supported bottle identities\");\n",
+      "assert.equal(northCarolina.scope.inventoryMonitoredStores, 47, \"NC coverage must count exact-store inventory sources independently from the official directory\");\n", name + ': NC inventory fixture');
     return Buffer.from(text);
   }
   if (name === 'engine/src/verify-ms.mjs') {
