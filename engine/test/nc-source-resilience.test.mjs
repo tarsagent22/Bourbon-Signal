@@ -177,9 +177,22 @@ test('Wake inventory keeps fixed controls inside the existing request budget whi
   const bible = { records: [{ libraryIdentities: records }] };
   const first = buildLibrarySourceSearchPlan(bible, WAKE_INVENTORY_SEARCH);
   const next = buildLibrarySourceSearchPlan(bible, { ...WAKE_INVENTORY_SEARCH, cursor: first.nextCursor });
-  assert.deepEqual(first.fixedTerms, ['Elijah Craig', 'Michter', 'Four Roses', 'Buffalo Trace']);
+  assert.deepEqual(first.fixedTerms, [
+    'Elijah Craig', 'Buffalo Trace', 'Bowman Brothers', '1792 Full Proof', 'Booker', 'Old Forester King Ranch',
+  ]);
   assert.deepEqual(next.fixedTerms, first.fixedTerms);
   assert.equal(first.terms.length, 12);
   assert.equal(next.terms.length, 12);
   assert.notDeepEqual(first.rotatingTerms, next.rotatingTerms);
+  const rotated = new Set();
+  let plan = first;
+  for (let i = 0; i < first.sourceInvocationsPerSweep; i++) {
+    assert.equal(plan.rotatingTerms.length, 6);
+    assert.equal(new Set(plan.terms).size, 12);
+    for (const term of plan.rotatingTerms) rotated.add(term);
+    plan = buildLibrarySourceSearchPlan(bible, { ...WAKE_INVENTORY_SEARCH, cursor: plan.nextCursor });
+  }
+  assert.equal(rotated.size, first.poolSize);
+  assert.ok(rotated.has('Four Roses'));
+  assert.ok([...rotated].some(term => /^Michter/i.test(term)));
 });

@@ -11229,12 +11229,14 @@ function parseWakeProducts(html, config, bible, url, term) {
   return { signals, probe: { term, productBlocks: blocks.length, matchedProductBlocks, positiveStoreRows } };
 }
 
-// Preserve an observed inventory control cohort on each Wake collection and
-// reserve the remaining slots for the full bottle library's rotating searches.
+// Use six store searches with verified, unambiguous product names. The other
+// six slots rotate, including the Four Roses and Michter's library queries.
 export const WAKE_INVENTORY_SEARCH = Object.freeze({
   sourceKey: 'NC:wake',
   budget: NC_STORE_INVENTORY_TERMS.length,
-  priorityTerms: Object.freeze(['Elijah Craig', 'Michter', 'Four Roses', 'Buffalo Trace']),
+  priorityTerms: Object.freeze([
+    'Elijah Craig', 'Buffalo Trace', 'Bowman Brothers', '1792 Full Proof', 'Booker', 'Old Forester King Ranch',
+  ]),
 });
 
 async function collectWakeNc(config, bible) {
