@@ -112,6 +112,16 @@ const floridaProofBoundary = `    } : undefined,
 function signalSort(a, b) {
 `;
 
+// Reconstruct the original shared report only for the five literal NC
+// identity changes. The MS collector and every historical digest stay pinned.
+export const ncIdentityChanges = [
+  ["import { ncRejectedMatchStatus } from './collectors/safe-bottle-match.mjs';\n", ""],
+  ["  const ncSourceOnly = ncRejectedMatchStatus(signal);\n  const unsafeSourceMatch = ncSourceOnly || (['ID', 'IA', 'MD-MONTGOMERY', 'OH', 'UT'].includes(signal.state)\n    && String(signal.raw?.sourceMatchStatus || signal.sourceMatchStatus || '').startsWith('source_name_kept:'));\n", "  const unsafeSourceMatch = ['ID', 'IA', 'MD-MONTGOMERY', 'OH', 'UT'].includes(signal.state) && String(signal.raw?.sourceMatchStatus || signal.sourceMatchStatus || '').startsWith('source_name_kept:');\n"],
+  ["  const bottleId = ncSourceOnly ? null : record?.id || signal.canonicalBottleId || null;\n", "  const bottleId = record?.id || signal.canonicalBottleId || null;\n"],
+  ["  const key = [signal.state, bottleId || canonicalName || (ncSourceOnly && signal.rawName) || 'unknown', signal.eventType, signal.sourceLabel, locationPrecision, storeId || locationName || 'statewide'].join('|').toLowerCase();\n", "  const key = [signal.state, bottleId || canonicalName || 'unknown', signal.eventType, signal.sourceLabel, locationPrecision, storeId || locationName || 'statewide'].join('|').toLowerCase();\n"],
+  ["    ...(ncSourceOnly ? { sourceMatchStatus: ncSourceOnly, canAlertAsInventory: false, canAlertAsWatch: false } : {}),\n", ""],
+];
+
 function replaceUnique(text, current, original, label) {
   assert.equal(text.split(current).length - 1, 1, `${label} must have one exact historical verification hook`);
   return text.replace(current, () => original);
@@ -129,6 +139,9 @@ export function normalizeHistoricalImplementationBytes(name, bytes) {
     let oregonText = replaceUnique(bytes.toString('utf8').replace(/\r\n/gu, '\n'), oregonProductionProofImport, '', `${name}: Oregon proof import`);
     oregonText = replaceUnique(oregonText, oregonProductionProofBoundary, '', `${name}: Oregon on-site proof`);
     let implementation = oregonText;
+    for (const [current, original] of ncIdentityChanges) {
+      implementation = replaceUnique(implementation, current, original, name + ': NC source identity');
+    }
     const delawareImport = "import {isDelawareEcwidProductionOnSiteSignal} from './delaware-ecwid-production-policy.mjs';\n";
     if (implementation.includes(delawareImport)) {
       implementation = replaceUnique(implementation, delawareImport, '', `${name}: Delaware Ecwid import`);

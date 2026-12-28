@@ -2,8 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { groceryTransportGuard } from '../src/collectors/grocery-transport.mjs';
 import { collectGroceryExpansion } from '../src/collectors/grocery-xapi-expansion.mjs';
-import { collectArizonaAlbertsons } from '../src/collectors/precision-probes.mjs';
-import { collectMississippiRetailers } from '../src/collectors/mississippi-retailer-collector.mjs';
+import { collectArizonaAlbertsons, collectPrecisionProbes } from '../src/collectors/precision-probes.mjs';
 
 const timeout = { ok: false, status: 0, text: '', error: 'timeout' };
 test('grocery transport failures are consecutive, per host and per run', () => {
@@ -33,7 +32,7 @@ for (const id of ['CA', 'IL', 'AZ']) {
 }
 test('a failed multi-page Mississippi session is not repeated in the same pass', async () => {
   const reject = async () => { throw new Error('fetch failed'); };
-  const result = await collectMississippiRetailers({ id: 'MS' }, {
+  const result = await collectPrecisionProbes({ id: 'MS' }, {}, [], {
     fetchJson: reject, fetchText: reject, fetchGetJson: reject,
     sourceRunnerOptions: { retryDelayMs: 0, timeoutMs: 500, maxAttempts: 2 },
   });

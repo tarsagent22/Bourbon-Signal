@@ -103,14 +103,13 @@ export function canonicalizeSignal(signal, bible) {
   const key = [signal.state, bottleId || canonicalName || (ncSourceOnly && signal.rawName) || 'unknown', signal.eventType, signal.sourceLabel, locationPrecision, storeId || locationName || 'statewide'].join('|').toLowerCase();
   const policy = confidenceForSignal(signal);
   const sourceAlertPolicy = { ...enforceArchivedSourceAlertPolicy(signal) };
-  if (ncSourceOnly || record?.libraryAlertEligible === false) {
+  if (record?.libraryAlertEligible === false) {
     sourceAlertPolicy.canAlertAsInventory = false;
     sourceAlertPolicy.canAlertAsWatch = false;
   }
   return {
     key: stableId([key]),
     sourceSignalId: signal.id,
-    ...(ncSourceOnly ? { sourceMatchStatus: ncSourceOnly } : {}),
     state: signal.state,
     stateCode: signal.stateCode || signal.state,
     bottleId,
@@ -266,6 +265,7 @@ export function canonicalizeSignal(signal, bible) {
       eligibleForOnSite:true,eligibleForDropFeed:true,eligibleForWatch:false,
       eligibleForDelivery:false,deliveryEligible:false,eligibleForEmail:false,eligibleForSms:false,
     }:{}),
+    ...(ncSourceOnly ? { sourceMatchStatus: ncSourceOnly, canAlertAsInventory: false, canAlertAsWatch: false } : {}),
     archivedSourceAlertBlocked: sourceAlertPolicy.raw?.archivedSourceAlertBlocked === true,
     sourceStale: signal.sourceStale === true || virginiaInventoryExpired(signal),
     staleSourceCaveat: signal.staleSourceCaveat || (virginiaInventoryExpired(signal) ? 'Virginia ABC inventory is older than the 24-hour live-inventory window; verify with the store.' : null),

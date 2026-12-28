@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { normalizeHistoricalImplementationBytes, libraryAlertPolicyBoundary, originalLibraryAlertPolicyBoundary, arizonaMetroTierImport, arizonaMetroTierBoundary, originalArizonaMetroTierBoundary, groceryExpansionTierImport, groceryExpansionProofImport, groceryExpansionSemanticsBoundary, westernGroceryAlertBoundary, originalWesternGroceryAlertBoundary, centralCityHiveTierImport, texasShopifyPickupTierImport, reviewedExpansionTierBoundary, newYorkVariantSemanticsBoundary, originalNewYorkVariantSemanticsBoundary, centralProductionOnSiteImport, centralProductionOnSiteBoundary } from '../engine/src/verification/historical-implementation.mjs';
+import { ncIdentityChanges, normalizeHistoricalImplementationBytes, libraryAlertPolicyBoundary, originalLibraryAlertPolicyBoundary, arizonaMetroTierImport, arizonaMetroTierBoundary, originalArizonaMetroTierBoundary, groceryExpansionTierImport, groceryExpansionProofImport, groceryExpansionSemanticsBoundary, westernGroceryAlertBoundary, originalWesternGroceryAlertBoundary, centralCityHiveTierImport, texasShopifyPickupTierImport, reviewedExpansionTierBoundary, newYorkVariantSemanticsBoundary, originalNewYorkVariantSemanticsBoundary, centralProductionOnSiteImport, centralProductionOnSiteBoundary } from '../engine/src/verification/historical-implementation.mjs';
 const require = createRequire(import.meta.url);
 const collector = new URL('../engine/src/collectors/mississippi-retailer-surfaces.mjs',import.meta.url);
 const evidence = JSON.parse(await readFile(new URL('../engine/data/state-expansion-evidence/MS-tupelo2go-2026-07-30.json',import.meta.url),'utf8'));
@@ -184,7 +184,13 @@ function signalSort(a, b) {
   const normalized = normalizeHistoricalImplementationBytes(name, Buffer.from(current));
   assert.equal(digest(normalized), originalHash);
   assert.equal(normalized.toString().split(originalBoundary).length - 1, 1);
-  assert.equal(normalized.toString(), current.replace(addition, originalBoundary).replace(indianaAddition, '')
+  for (const [hook] of ncIdentityChanges) {
+    for (const change of [current.replace(hook, ''), current + hook, current.replace(hook, 'changed-nc-identity')]) {
+      assert.throws(() => normalizeHistoricalImplementationBytes(name, Buffer.from(change)), /NC source identity.*exact historical verification hook/);
+    }
+  }
+  const beforeNc = ncIdentityChanges.reduce((text, [hook, prior]) => text.replace(hook, prior), current);
+  assert.equal(normalized.toString(), beforeNc.replace(addition, originalBoundary).replace(indianaAddition, '')
     .replace("import { tennesseeOperationalInventoryProof } from './tennessee-retailer-policy.mjs';\n", '')
     .replace('    ...tennesseeOperationalInventoryProof(signal),\n', '')
     .replace("import { isOregonDailyProductionEvidence } from './oregon-daily-production-policy.mjs';\n", '')

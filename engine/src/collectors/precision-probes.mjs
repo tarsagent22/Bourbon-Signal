@@ -9661,6 +9661,9 @@ async function collectPrecisionProbesUntraced(config, bible, existingSignals = [
   if(CENTRAL_CITYHIVE_STATE_IDS.has(config.id))return collectPromotedCentralCityHiveState(config,bible,options);
   if (config.id === 'MS') return collectMississippiRetailers(config, {
     ...options,
+    // Seller listings and details share a session. Finish one bounded pass
+    // instead of restarting at the first page halfway through the budget.
+    sourceRunnerOptions: { ...options.sourceRunnerOptions, singlePassPlatforms: ['moonshine'] },
     matchBottle: (rawName) => {
       const { match, record } = cityHiveSafeBottleMatch(rawName, bible);
       return record ? { ...record, confidence: match?.confidence || 0.8 } : null;

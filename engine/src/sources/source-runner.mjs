@@ -141,10 +141,20 @@ export async function runSourceAdapters(adapters, context = {}, options = {}) {
   const schedules = list.map((adapter) => options.schedule === false
     ? { sourceId: adapter.id, decision: 'scheduler_disabled' }
     : schedulingDecision(adapter, options, scheduledAt));
+  function attemptBudget(adapter) {
+    const duration = adapter.timeoutMs ?? timeoutMs;
+    const attempts = adapter.maxAttempts ?? maxAttempts;
+    if (options.singlePassPlatforms?.includes(adapter.metadata?.platform)) {
+      // Explicit adapter/caller deadlines stay ceilings. Only combine the
+      // two default attempt windows, never increase total collection time.
+      const singleMs = adapter.timeoutMs ?? options.timeoutMs ?? Math.min(36_000, duration * attempts);
+      return { duration: Math.max(1, Number(singleMs)), attempts: 1 };
+    }
+    return { duration, attempts };
+  }
   const tasks = list.map((adapter, index) => ({ adapter, index, schedule: schedules[index], id: adapter.id, domain: adapter.domain }));
   const poolTaskTimeoutMs = Math.max(...list.map((adapter) => {
-    const attempts = adapter.maxAttempts ?? maxAttempts;
-    const attemptTimeoutMs = adapter.timeoutMs ?? timeoutMs;
+    const { attempts, duration: attemptTimeoutMs } = attemptBudget(adapter);
     return attemptTimeoutMs * attempts + retryDelayMs * attempts + 1_000;
   }));
 
@@ -175,8 +185,7 @@ export async function runSourceAdapters(adapters, context = {}, options = {}) {
     }
 
     const startedAt = nowIso(now);
-    const adapterTimeoutMs = adapter.timeoutMs ?? timeoutMs;
-    const adapterMaxAttempts = adapter.maxAttempts ?? maxAttempts;
+    const { duration: adapterTimeoutMs, attempts: adapterMaxAttempts } = attemptBudget(adapter);
     let attemptCount = 0;
     let lastError = null;
     const attempts = [];
